@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 8 天 · 多轮对话：让模型记住上下文 — Agent-learn</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; color: #1f2937; background: #f8fafc; line-height: 1.75; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 64px; }
+  .top { background: #111827; color: #fff; border-radius: 16px; padding: 22px 24px; }
+  .top h1 { margin: 0 0 6px; font-size: 24px; }
+  .top p { margin: 3px 0; color: #d1d5db; }
+  .top .meta { color: #9ca3af; font-size: 14px; }
+  h2 { margin-top: 34px; font-size: 20px; border-left: 4px solid #2563eb; padding-left: 10px; }
+  h3 { margin-top: 24px; font-size: 17px; }
+  p { margin: 8px 0; }
+  a { color: #2563eb; }
+  pre { background: #111827; color: #e5e7eb; padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+  pre .c { color: #9ca3af; }
+  code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+  pre code { background: none; padding: 0; }
+  .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+  .warn { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+  .good { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+  .quiz { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+  .quiz h3 { margin-top: 0; }
+  /* CSS-only reveal: works even when JS is blocked (QQ / WeChat in-app browsers) */
+  .reveal input { display: none; }
+  .reveal label { display: inline-block; background: #2563eb; color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; margin-top: 8px; }
+  .reveal .answer { display: none; margin-top: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; }
+  .reveal input:checked ~ .answer { display: block; }
+  .reveal input:checked ~ label { display: none; }
+  .check { list-style: none; padding: 0; }
+  .check li { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+  .check input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; }
+  .nav { margin-top: 36px; display: flex; justify-content: space-between; }
+  .nav a { text-decoration: none; }
+  footer { margin-top: 36px; color: #6b7280; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <h1>第 8 天 · 多轮对话：让模型记住上下文</h1>
+  <p>2026 年 11 月 23 日 · 星期一 · 第 8 天 · 阶段 1</p>
+  <p class="meta">标准版 30–60 分钟 · 保底版 10 分钟（只做“保底任务”那一节）</p>
+</div>
+
+<h2>今天要达到什么</h2>
+<p>前两天你每次只问模型一句话，问完程序就退出了。今天要做一个能<b>一直聊下去</b>的小程序：你一句、它一句，来回好几轮，而且它记得你前面说过什么——比如你第一轮说“我叫小明”，第三轮问“我叫什么”，它能答出来。</p>
+<p>做完今天，你就摸到了 Agent 最核心的一个零件：<b>对话记录</b>。以后 Agent 每做一步、每调一次工具，都是靠一份不断变长的记录来记住“做到哪了”。今天先把这份记录攒起来。</p>
+
+<h2>1 · 模型其实没有记性：每次调用都是新的</h2>
+<p>先说一句反直觉的话：<b>大模型本身是记不住你的</b>。你每次调用 API，它看到的只有你这次发过去的东西，上一次你问了什么，它一概不知道。聊天软件里那种“它记得我”的感觉，是程序在背后每次都把之前的对话一起发过去造成的。</p>
+<p>证据就在前两天的代码里：<code>ask()</code> 每次发的 <code>messages</code> 都是一个只有一句话的列表——<code>[{"role": "user", "content": question}]</code>。你问完退出，程序结束，那句话就没了。下次再跑，又是一个全新的一句话列表，模型当然什么都不记得。</p>
+<p>所以“让模型记住上下文”真正的意思是：<b>你的程序替它记住</b>。程序手里攥着一份对话记录，每次调用都把整份记录发过去，模型读完就“想起来了”。</p>
+
+<h2>2 · 记住上下文的办法：一个列表越攒越长</h2>
+<p>这份对话记录就是一个列表，里面装的是一条条消息，每条消息是一个字典，有两个键：<code>role</code>（谁说的）和 <code>content</code>（说了什么）。</p>
+<pre><code>messages = [
+    {"role": "system", "content": "你是一个耐心、简短回答问题的助手。"},
+    {"role": "user", "content": "我叫小明，喜欢打羽毛球。"},
+    {"role": "assistant", "content": "记住了，你叫小明。"},
+]</code></pre>
+<p><code>role</code> 只有三种：<code>system</code> 是给模型立规矩、定身份的，放最前面，每次都会发过去；<code>user</code> 是人说的话；<code>assistant</code> 是模型自己说过的话。三者要按说话的顺序排好，一句都不能乱。</p>
+<p>聊天的过程就是这个列表越攒越长：你说一句，就 <code>append</code> 一条 <code>user</code> 消息；模型回一句，就 <code>append</code> 一条 <code>assistant</code> 消息。下一轮调用时，把整个列表发过去，模型一读就知道前面聊过什么。</p>
+<div class="note"><b>每次调用都重发全部记录，是要花钱的。</b>对话越长，每次发过去的字就越多，花的 token 也越多。今天先知道有这回事就行——记录太长了要敢截掉前面的轮次，截的办法以后再学，今天的聊天都还短得很，不用管它。</div>
+
+<h2>3 · while True：一直聊下去，直到说“退出”</h2>
+<p>问一次用的是直来直去的代码，聊多轮需要一个<b>循环</b>：问完一轮，回到开头再问下一轮，直到你说停。Python 里写这种“不知道要跑多少轮”的循环，用 <code>while True</code>：</p>
+<pre><code>while True:
+    question = input("你：").strip()
+    if question == "退出":
+        break
+    if not question:
+        continue
+    # ……问模型、印回答……</code></pre>
+<p><code>while True</code> 的意思是“一直循环下去”。循环里有两道门：输入 <code>退出</code>，<code>break</code> 跳出循环，程序结束；输入的是空的（直接按回车），<code>continue</code> 跳回循环开头，重新等你输入——空问题不发给模型，也不退出。</p>
+<p>第 5 天学过，<code>Ctrl+C</code> 也能随时停下一个正在跑的程序。循环程序尤其要记住这个：万一哪天忘了写 <code>break</code>，程序一直转圈，就用 <code>Ctrl+C</code> 停它。</p>
+
+<h2>4 · 完整代码：chat_loop.py</h2>
+<p>文件已经放在今天的文件夹里了，名字叫 <code>chat_loop.py</code>。它就是昨天的 <code>parse_reply.py</code> 再往前一步：<code>get_reply()</code> 原样没动，<code>ask()</code> 改成收一整份 <code>messages</code> 列表，主程序变成一个聊天循环。</p>
+<pre><code>import requests
+
+BASE_URL = "https://api.helloltq.dpdns.org/v1"
+MODEL = "deepseek-v4.1-flash-1017"
+
+
+def get_reply(data):
+    """从大模型回来的字典里只取正文；取不到就回 None，绝不报错。"""
+    if not isinstance(data, dict):
+        return None
+    choices = data.get("choices") or []
+    if not choices:
+        return None
+    first = choices[0]
+    if not isinstance(first, dict):
+        return None
+    message = first.get("message") or {}
+    content = message.get("content")
+    if not isinstance(content, str):
+        return None
+    content = content.strip()
+    if not content:
+        return None
+    return content
+
+
+def ask(api_key, messages):
+    """把整个对话记录发过去，回来只给正文；出问题就印原因，回 None。"""
+    try:
+        r = requests.post(
+            BASE_URL + "/chat/completions",
+            headers={
+                "Authorization": "Bearer " + api_key,
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": MODEL,
+                "messages": messages,
+                "max_tokens": 200,
+            },
+            timeout=60,
+        )
+    except requests.exceptions.RequestException as e:
+        print("没连上服务器：", e)
+        return None
+
+    if r.status_code != 200:
+        print("这次没调通，状态码：", r.status_code)
+        print("服务器回的是：")
+        print(r.text)
+        return None
+
+    try:
+        data = r.json()
+    except ValueError:
+        print("服务器回的不是 json，没法拆：")
+        print(r.text)
+        return None
+
+    return get_reply(data)
+
+
+def main():
+    api_key = input("把你的令牌粘贴进来（粘贴后按回车，不会显示在文件里）：").strip()
+    if not api_key:
+        print("没粘贴令牌，先去拿一个再来。")
+        return
+
+    # 对话记录：一开始只有一句话，告诉模型它是谁。
+    # 这句话每次都会跟着发过去，所以模型整场对话都记得这个设定。
+    messages = [
+        {"role": "system", "content": "你是一个耐心、简短回答问题的助手。"},
+    ]
+
+    print("开始聊天吧，直接打字就行，输入 退出 就结束。")
+    while True:
+        question = input("你：").strip()
+        if question == "退出":
+            print("聊天结束，下次再来。")
+            break
+        if not question:
+            continue
+
+        # 先把这句人话记进对话记录，再把整份记录发过去。
+        messages.append({"role": "user", "content": question})
+        reply = ask(api_key, messages)
+        if reply is None:
+            # 这轮没拿到回答：把刚记进去的那句人话撤下来，
+            # 免得一句没回音的问题留在记录里，干扰下一轮。
+            messages.pop()
+            print("这轮没拿到回答，原因上面已经印了，再问一次就行。")
+            continue
+
+        # 模型的回答也要记进去，下一轮它才能“记得”自己说过什么。
+        messages.append({"role": "assistant", "content": reply})
+        print("大模型：")
+        print(reply)
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<p>最后一行 <code>if __name__ == "__main__":</code> 是个新习惯：它意思是“只有直接跑这个文件时，才执行 <code>main()</code>”。以后别的程序想复用今天的 <code>ask()</code>，<code>import</code> 这个文件时就不会顺带把聊天循环也跑起来——第 2 天说的“函数把一件事包起来”，今天连主程序也包起来了。</p>
+
+<h2>5 · 一行一行读懂它</h2>
+<p><b><code>ask()</code> 只改了一个地方：</b>昨天它收一个 <code>question</code> 字符串，自己拼成一条消息；今天它直接收一整份 <code>messages</code> 列表，原样发过去。收什么、发什么，函数不再自作主张——列表由主程序攒着，<code>ask()</code> 只管“发出去、拿正文回来”。</p>
+<p><b>主程序是三句话的循环：</b>等你输入 → 记进记录、发过去 → 把回答也记进记录。每轮结束，记录就长两条。注意顺序不能乱：先 <code>append</code> 你的问题再发，拿到回答再 <code>append</code> 模型的回答——发之前不记，模型看不到这句；回来了不记，下一轮模型就忘了自己说过什么。</p>
+<p><b>拿不到回答的那一轮不算数：</b><code>reply is None</code> 时，代码把刚 <code>append</code> 进去的那句人话又 <code>pop()</code> 掉了。<code>pop()</code> 是把列表最后一项拿掉。一句没回音的问题留在记录里，下一轮发过去，模型看到的是没人接的话茬，容易被带偏；撤掉它，等于“这轮不算”，重新问就行。</p>
+<p><b>状态码 200 不用每轮都印了：</b>昨天每次都印状态码，是为了让你亲眼看见“调通了”。今天一轮接一轮地聊，正常情况就是 200，印出来只是噪音；只有不是 200 的时候才印出来告诉你。好习惯是：正常的不打扰，出问题才说话。</p>
+<div class="warn"><b>令牌的规矩不变：</b>还是老三条——不写进文件里，不截图发给别人，万一发出去了就去中转后台删掉重建。今天的代码和前两天一样，令牌只活在运行的那一刻。</div>
+
+<h2>6 · 动手试两组对比：记性到底在谁手里</h2>
+<p><b>第一组，连续聊，模型记得：</b><code>python chat_loop.py</code>，粘贴令牌，先说一句“我叫小明，喜欢打羽毛球”，等它回完，再问一句“我叫什么？喜欢什么运动？”模型应该答出“小明”和“羽毛球”——它读到了整份记录。</p>
+<p><b>第二组，重跑，只问第二句，模型不记得：</b>输入 <code>退出</code> 结束，重新跑一次（程序一重启，<code>messages</code> 就清空了，只剩那句 system），这次直接问“我叫什么？喜欢什么运动？”模型答不出来，只能瞎猜或者说不知道。</p>
+<p>两组一对比，结论就清楚了：<b>记性不在模型身上，在你手里那个 <code>messages</code> 列表里</b>。列表在，记忆就在；程序一关，列表一空，记忆就没了。Agent 以后要记住“做到哪了”，靠的也是这份列表——只不过它里面装的不只是聊天，还会有工具的执行结果。</p>
+<div class="note"><b>用 print() 当探照灯：</b>想亲眼看记录是怎么变长的，在每次 <code>ask()</code> 之前加一句 <code>print("现在记录里有", len(messages), "条消息")</code>，聊三轮，看着数字 1、3、5 往上涨。试完记得删掉，或者留着也行——探照灯本来就是随时插、随时拔的。</div>
+
+<h2>读代码小题，4 道，带答案</h2>
+
+<div class="quiz">
+  <h3>第 1 题</h3>
+  <pre><code># 第一轮发过去的是：
+# [{"role": "user", "content": "我叫小明"}]
+# 第二轮只发过去：
+# [{"role": "user", "content": "我叫什么？"}]</code></pre>
+  <p>模型答得出“我叫什么”吗？为什么？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q1">
+    <label for="q1">显示答案</label>
+    <div class="answer">答不出来。模型每次调用只看这次发过去的 messages，第一轮那句“我叫小明”这次没发过去，模型根本没见过。要让它答出来，第二轮必须把两句都发过去——这就是今天 chat_loop.py 做的事：列表越攒越长，每次整份发过去。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 2 题</h3>
+  <pre><code>while True:
+    q = input("你：").strip()
+    if q == "退出":
+        break
+    if not q:
+        continue</code></pre>
+  <p>这个循环什么时候停？如果用户直接按回车（空字符串），会怎样？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q2">
+    <label for="q2">显示答案</label>
+    <div class="answer">只有输入“退出”时 break，循环才停。直接按回车，q 是空字符串，if not q 成立，continue 跳回循环开头，重新等你输入——空问题不会发给模型，程序也不会退出。break 是跳出循环，continue 是跳过这一轮、直接开始下一轮。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 3 题</h3>
+  <pre><code>messages.append({"role": "user", "content": question})
+reply = ask(api_key, messages)
+if reply is None:
+    messages.pop()</code></pre>
+  <p>某一轮 ask() 回了 None，为什么要把刚 append 的那句人话 pop 掉？如果不 pop，会怎样？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q3">
+    <label for="q3">显示答案</label>
+    <div class="answer">那句问题没有对应的回答，留在记录里就是一问没一答。下一轮发过去，模型看到的是没人接的话茬，容易被带偏。pop 掉等于“这轮不算”，下次重新问，记录里永远是一问一答、整整齐齐的。今天的规矩就是：记录里只留成对的东西，没回音的轮次不留。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 4 题</h3>
+  <pre><code>messages = [
+    {"role": "system", "content": "你是一个耐心、简短回答问题的助手。"},
+]</code></pre>
+  <p>开头这条 system 消息是干什么的？把它删掉，聊天还能进行吗？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q4">
+    <label for="q4">显示答案</label>
+    <div class="answer">system 是给模型立规矩、定身份的，放在最前面，每次调用都会跟着发过去，所以模型整场对话都按这个设定回答。删掉它聊天照样能进行，只是模型不再按这个设定来——比如可能一次回一大段，不再简短。三种 role 各管各的：system 定规矩，user 是人说的话，assistant 是模型说过的话，记录里三者都要按顺序留着。</div>
+  </div>
+</div>
+
+<h2>自查：今天算过关吗</h2>
+<p>下面每一项，能做到就打个勾（打勾只保存在你自己的浏览器里，不会上传到任何地方）。三项都打勾，今天就算过关。</p>
+<ul class="check" id="checklist">
+  <li><label><input type="checkbox"> 我能说出模型为什么“没有记性”：每次调用只看这次发过去的 messages 列表，记性在程序手里的列表上</label></li>
+  <li><label><input type="checkbox"> 我跑过两轮对话，第二轮模型答出了第一轮我说过的名字和爱好</label></li>
+  <li><label><input type="checkbox"> 我试过输入“退出”，程序干净地停下来，不报错；也试过直接按回车，程序只是重新等我输入</label></li>
+</ul>
+<p id="progress">已完成 0 / 3</p>
+
+<h2>保底任务（10 分钟，没空就只做这个）</h2>
+<p>只做一件事：<code>cd</code> 进今天的文件夹，<code>python chat_loop.py</code> 跑起来，粘贴令牌，先说一句带你名字和爱好的话，等它回完，再问一句“你还记得我叫什么吗”，看到它答对了，今天就算没白学。</p>
+
+<h2>防屎山提醒</h2>
+<p>今天的屎山在“只进不出”的列表里：对话记录只会越攒越长，每次调用都把全部重发一遍，又贵又慢。Agent 的屎山常常就是这样攒出来的——一个当时很方便的列表，后来变成谁也不敢动的包袱。今天的规矩就一条：<b>记录是工具，不是仓库</b>——只留对话需要的东西，没回音的那轮不留，太长了要敢截。今天先把“攒起来”练熟，截的办法后面再学。</p>
+
+<h2>明天预告</h2>
+<p>明天（11 月 24 日，星期二）阶段 1 第 4 课见，继续往“能自己干活的 Agent”走。</p>
+
+<div class="nav">
+  <a href="../../index.html">← 回到首页</a>
+  <span>第 8 天 · 阶段 1</span>
+</div>
+
+<footer>
+  <p>原创学习笔记 · Agent-learn · 2026-11-23</p>
+</footer>
+
+</div>
+<script>
+// 增强功能：统计自查打勾数。JS 被拦截时页面照常可用，只是没有计数。
+(function () {
+  var boxes = document.querySelectorAll('#checklist input[type=checkbox]');
+  var text = document.getElementById('progress');
+  function update() {
+    var n = 0;
+    boxes.forEach(function (b) { if (b.checked) n++; });
+    text.textContent = '已完成 ' + n + ' / ' + boxes.length + (n === boxes.length ? ' · 今天过关！' : '');
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  update();
+})();
+</script>
+</body>
+</html>

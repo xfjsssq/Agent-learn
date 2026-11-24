@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 9 天 · 给聊天加记忆：对话记录存进文件 — Agent-learn</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; color: #1f2937; background: #f8fafc; line-height: 1.75; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 64px; }
+.top { background: #111827; color: #fff; border-radius: 16px; padding: 22px 24px; }
+.top h1 { margin: 0 0 6px; font-size: 24px; }
+.top p { margin: 3px 0; color: #d1d5db; }
+.top .meta { color: #9ca3af; font-size: 14px; }
+h2 { margin-top: 34px; font-size: 20px; border-left: 4px solid #2563eb; padding-left: 10px; }
+h3 { margin-top: 24px; font-size: 17px; }
+p { margin: 8px 0; }
+a { color: #2563eb; }
+pre { background: #111827; color: #e5e7eb; padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+pre .c { color: #9ca3af; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+pre code { background: none; padding: 0; }
+.note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.warn { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.good { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 10px 14px; margin: 14px 0; }
+.quiz { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+.quiz h3 { margin-top: 0; }
+/* CSS-only reveal: works even when JS is blocked (QQ / WeChat in-app browsers) */
+.reveal input { display: none; }
+.reveal label { display: inline-block; background: #2563eb; color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; margin-top: 8px; }
+.reveal .answer { display: none; margin-top: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; }
+.reveal input:checked ~ .answer { display: block; }
+.reveal input:checked ~ label { display: none; }
+.check { list-style: none; padding: 0; }
+.check li { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.check input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; }
+.nav { margin-top: 36px; display: flex; justify-content: space-between; }
+.nav a { text-decoration: none; }
+footer { margin-top: 36px; color: #6b7280; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <h1>第 9 天 · 给聊天加记忆：对话记录存进文件</h1>
+  <p>2026 年 11 月 24 日 · 星期二 · 第 9 天 · 阶段 1</p>
+  <p class="meta">标准版 30–60 分钟 · 保底版 10 分钟（只做“保底任务”那一节）</p>
+</div>
+
+<h2>今天要达到什么</h2>
+<p>昨天你做了两组对比，第二组已经说出了答案：程序一关，<code>messages</code> 列表就没了，记忆清零。今天把这个缺口补上：让对话记录<b>落到硬盘上</b>。每轮聊完，把整份记录写进一个叫 <code>chat_history.json</code> 的文件；下次再跑程序，先把这个文件读回来，接着上次聊。</p>
+<p>做完今天，你的聊天程序就有了真正的“记忆”：不是一轮的记忆，也不是一次运行的记忆，是<b>跨过重启的记忆</b>。Agent 以后要记住“做到哪了”，靠的也是这一步——只不过它存的不只是聊天，还会有工具的执行结果。</p>
+<p>今天没有全新的概念，用的是你已经会的东西：第 3 天的文件读写和 <code>json</code>，第 7 天的 <code>.get()</code> 和 <code>try / except</code>，第 8 天的 <code>messages</code> 列表。旧工具拼在一起，就是新本事。</p>
+
+<h2>1 · 昨天留下的缺口：列表只活在内存里</h2>
+<p>第 8 天的 <code>chat_loop.py</code> 里，<code>messages</code> 是一个普通的 Python 列表。它住在<b>内存</b>里：程序跑着，它就在；程序一退，操作系统就把这块内存收走了，列表里的每一句话都跟着消失。</p>
+<p>所以昨天的第二组对比里，重跑程序只能从一张白纸开始——不是模型忘了，是你的程序根本没把上次的对话留下来。想让记忆跨过重启，就得把列表写进一个<b>文件</b>里：文件住在硬盘上，程序退了它还在，下次启动再读回来就行。</p>
+<p>这正是第 3 天学过的事：<code>json.dump()</code> 把一个列表写进文件，<code>json.load()</code> 再把它读回来。<code>messages</code> 恰好就是一个列表，里面装的又全是字典——<code>json</code> 最拿手的就是存这种东西。</p>
+
+<h2>2 · 两个新函数：存一次，读一次</h2>
+<p>存记录的活儿交给 <code>save_history()</code>，读记录的活儿交给 <code>load_history()</code>。主程序只剩三件事：启动时读一次，每轮聊完存一次，退出时说一句“记录已经存好了”。</p>
+<pre><code><span class="c"># 存：每轮聊完，把整份记录写进文件。只存对话，不存令牌。</span>
+def save_history(messages):
+    try:
+        with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(messages, f, ensure_ascii=False, indent=2)
+    except OSError as e:
+        print("这次没存上：", e)
+
+<span class="c"># 读：启动时读回上次的记录；没有文件、文件坏了、内容不对，</span>
+<span class="c"># 都从一张白纸开始，绝不崩。</span>
+def load_history():
+    if not os.path.exists(HISTORY_FILE):
+        return [{"role": "system", "content": SYSTEM_PROMPT}]
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            messages = json.load(f)
+    except (ValueError, OSError):
+        print("上次的记录读不出来，从头开始聊。")
+        return [{"role": "system", "content": SYSTEM_PROMPT}]
+    if not isinstance(messages, list) or not messages:
+        return [{"role": "system", "content": SYSTEM_PROMPT}]
+    return messages</code></pre>
+<p><code>ensure_ascii=False</code> 是让中文直接写进文件，而不是变成 <code>\u4f60\u597d</code> 这种看不懂的编码——存完打开文件，你能直接读到自己聊过的话。<code>indent=2</code> 是让文件分行缩进，好看，也方便你打开检查。</p>
+<p><code>load_history()</code> 里有三道防线，都是第 7 天的老办法：文件根本不存在（第一次跑，还没存过），<code>os.path.exists()</code> 先挡一道，直接回一张白纸；文件存在但内容坏了（比如上次保存时程序被强行关掉，写了一半），<code>json.load()</code> 会报 <code>ValueError</code>，<code>try / except</code> 接住它，印一句人话，从头开始；文件能读但内容不是列表（比如你不小心往里面写了别的东西），<code>isinstance()</code> 检查一下，不对也从头开始。三种情况都不崩——读记忆这件事，绝不能比聊天本身先崩。</p>
+<div class="warn"><p><b>令牌绝不能进文件。</b>今天的文件里只存 <code>messages</code>——也就是你和模型说过的话。令牌还是老规矩：只在运行时用 <code>input()</code> 粘贴，绝不写进代码、绝不写进文件、绝不截图发给别人。聊天记录文件可以随便打开看，令牌一旦进了文件，等于把家门钥匙贴在了门上。</p></div>
+
+<h2>3 · 完整代码：save_chat.py</h2>
+<p>文件已经放在今天的文件夹里了，名字叫 <code>save_chat.py</code>。它就是昨天的 <code>chat_loop.py</code> 再往前一步：<code>get_reply()</code> 和 <code>ask()</code> 原样没动，只加了 <code>load_history()</code> 和 <code>save_history()</code>，主程序开头多了一句“先读回上次的记录”，每轮聊完多了一句“存一次”。</p>
+<pre><code>import json
+import os
+
+import requests
+
+BASE_URL = "https://api.helloltq.dpdns.org/v1"
+MODEL = "deepseek-v4.1-flash-1017"
+HISTORY_FILE = "chat_history.json"
+SYSTEM_PROMPT = "你是一个耐心、简短回答问题的助手。"
+
+
+def get_reply(data):
+    <span class="c">"""从大模型回来的字典里只取正文；取不到就回 None，绝不报错。"""</span>
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def ask(api_key, messages):
+    <span class="c">"""把整个对话记录发过去，回来只给正文；出问题就印原因，回 None。"""</span>
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def load_history():
+    <span class="c"># 见第 2 节：启动时读回上次的记录，读不到就从白纸开始。</span>
+    ...
+
+def save_history(messages):
+    <span class="c"># 见第 2 节：每轮聊完，把整份记录写进文件。</span>
+    ...
+
+def main():
+    api_key = input("把你的令牌粘贴进来（粘贴后按回车，不会显示在文件里）：").strip()
+    if not api_key:
+        print("没粘贴令牌，先去拿一个再来。")
+        return
+
+    <span class="c"># 先读回上次的记录：有，就接着聊；没有，就从一句话的设定开始。</span>
+    messages = load_history()
+    if len(messages) &gt; 1:
+        print("读回了上次的记录，里面有", len(messages), "条消息，接着聊吧。")
+    print("开始聊天吧，直接打字就行，输入 退出 就结束。")
+    while True:
+        question = input("你：").strip()
+        if question == "退出":
+            print("聊天结束，记录已经存好了，下次打开接着聊。")
+            break
+        if not question:
+            continue
+
+        messages.append({"role": "user", "content": question})
+        reply = ask(api_key, messages)
+        if reply is None:
+            messages.pop()
+            print("这轮没拿到回答，原因上面已经印了，再问一次就行。")
+            continue
+
+        messages.append({"role": "assistant", "content": reply})
+        <span class="c"># 每轮聊完就存一次：程序随时关，记忆都不会丢。</span>
+        save_history(messages)
+        print("大模型：")
+        print(reply)
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<p>完整代码在文件夹里的 <code>save_chat.py</code>，上面省略号的地方和昨天的文件一字不差——改动的地方只有读和存，别的不用重新学。</p>
+
+<h2>4 · 一行一行读懂它</h2>
+<p><b>启动时先读，再聊。</b><code>main()</code> 的第一件事不再是新建一个只有 <code>system</code> 的列表，而是调用 <code>load_history()</code>。第一次跑，没有文件，读回来的就是那张白纸；第二次跑，文件里有上次的对话，读回来的就是接着聊的起点。读到记录时程序会印一句“读回了上次的记录，里面有几条消息”，让你亲眼看见记忆回来了。</p>
+<p><b>每轮聊完就存，不等退出。</b><code>save_history(messages)</code> 放在拿到回答、记进列表之后，下一轮开始之前。为什么不等到输入“退出”时再一次性存？因为程序不一定是你输入“退出”才结束的——断电、卡死、随手关掉窗口，都有可能。聊完一轮就存一次，等于每说完一句话就记一笔，程序随时关，记忆都不会丢。存的代价很小：对话还短，写个文件就是一眨眼。</p>
+<p><b>没回音的那轮不存。</b><code>reply is None</code> 时还是老规矩：<code>pop()</code> 掉那句没回音的人话，再 <code>continue</code>。注意这时候没有调用 <code>save_history()</code>——没回音的轮次不进记录，也不进文件，文件里永远是一问一答、整整齐齐的。</p>
+<p><b>读和存只认 <code>messages</code>。</b><code>load_history()</code> 和 <code>save_history()</code> 都只碰对话记录，不碰令牌、不碰别的变量。函数各管一件事：<code>ask()</code> 管发出去拿回来，<code>load_history()</code> 管读，<code>save_history()</code> 管存，主程序管循环。这就是第 2 天说的“函数把一件事包起来”——今天多包了两件事，代码反而更好读了。</p>
+
+<h2>5 · 动手试：记忆跨过一次重启</h2>
+<p>第一步，<code>python save_chat.py</code> 跑起来，粘贴令牌，先说一句带你名字和爱好的话，比如“我叫小明，喜欢打羽毛球”，等它回完，输入“退出”结束。退出后看一眼文件夹：多了一个 <code>chat_history.json</code>，打开它，里面是你刚聊过的话，中文直接能读。</p>
+<p>第二步，重新跑一次 <code>python save_chat.py</code>。这次程序一启动就会印“读回了上次的记录，里面有几条消息”。直接问一句：“你还记得我叫什么吗？喜欢什么运动？”模型应该答出“小明”和“羽毛球”——这一次，记忆跨过了程序的重启。</p>
+<p>第三步（可选，试试防线）：先退出程序，用记事本打开 <code>chat_history.json</code>，随便删几个字符、把它写坏，再跑程序。它应该印一句“上次的记录读不出来，从头开始聊”，然后照常开始新对话——不崩，不报错退出。试完把这个坏文件删掉，下次跑会重新建一个干净的。</p>
+<p>三步做完，结论就清楚了：第 8 天的记忆在内存里，程序一关就没；今天的记忆在文件里，关了再开还在。Agent 的“长期记忆”，就是从这一步开始的。</p>
+
+<h2>读代码小题，4 道，带答案</h2>
+
+<div class="quiz">
+  <h3>第 1 题</h3>
+  <p>第一次跑 <code>save_chat.py</code>，文件夹里还没有 <code>chat_history.json</code>，<code>load_history()</code> 会返回什么？为什么要先判断 <code>os.path.exists()</code>，而不是直接 <code>open()</code> 去读？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q1">
+    <label for="q1">显示答案</label>
+    <div class="answer">返回只有一条 system 消息的列表，和昨天开局一样。先判断文件在不在，是因为第一次跑根本没有这个文件，直接 open 会报 FileNotFoundError。先问一句“在不在”，不在就直接回白纸，不用等报错再接——“没有记录”本来就是正常情况，不是错误。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 2 题</h3>
+  <p><code>save_history()</code> 为什么放在“拿到回答、记进列表之后”，而不是放在“输入退出”的时候一次性存？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q2">
+    <label for="q2">显示答案</label>
+    <div class="answer">因为程序不一定是输入“退出”才结束的：断电、卡死、随手关窗口，都有可能。等到退出再存，一旦中途关掉，这一整场对话就全丢了。每轮聊完就存一次，等于每说完一句话就记一笔，程序随时关，记忆都不会丢。存的代价很小，对话还短，写个文件就是一眨眼。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 3 题</h3>
+  <p><code>json.dump(messages, f, ensure_ascii=False, indent=2)</code> 里，<code>ensure_ascii=False</code> 和 <code>indent=2</code> 各是干什么的？去掉它们，程序还能跑吗？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q3">
+    <label for="q3">显示答案</label>
+    <div class="answer">ensure_ascii=False 是让中文直接写进文件，而不是变成 \u4f60\u597d 这种编码——存完打开文件，你能直接读到自己聊过的话。indent=2 是让文件分行缩进，好看，也方便你打开检查。去掉它们程序照样能跑，读回来的内容也一模一样，只是文件里中文变编码、全部挤在一行，人看不方便。它们是“给人看的”设置，不是“给程序用的”。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 4 题</h3>
+  <p><code>load_history()</code> 里，文件坏了（<code>ValueError</code>）和内容不是列表（<code>isinstance</code> 检查）两种情况，为什么都是“从一张白纸开始”，而不是直接报错退出？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q4">
+    <label for="q4">显示答案</label>
+    <div class="answer">因为“读记忆”是锦上添花，不是聊天本身。记忆读不出来，最坏的结果就是从头聊一轮，聊天照样能进行；要是直接报错退出，连聊都聊不了，就是小事拖垮大事。第 7 天的规矩在这里一样适用：拿不到就认、认了就说一声、说了就继续。旧记忆丢了可以再聊出来，程序崩了才是真的耽误事。</div>
+  </div>
+</div>
+
+<h2>自查：今天算过关吗</h2>
+<p>下面每一项，能做到就打个勾（打勾只保存在你自己的浏览器里，不会上传到任何地方）。三项都打勾，今天就算过关。</p>
+<ul class="check" id="checklist">
+  <li><label><input type="checkbox"> 我能说出记忆为什么能跨过重启：每轮聊完写进 chat_history.json，下次启动先读回来</label></li>
+  <li><label><input type="checkbox"> 我跑过两次程序，第二轮模型答出了第一轮我说过的名字和爱好</label></li>
+  <li><label><input type="checkbox"> 我打开过 chat_history.json，看到里面是中文可读的对话记录，而且里面没有令牌</label></li>
+</ul>
+<p id="progress">已完成 0 / 3</p>
+
+<h2>保底任务（10 分钟，没空就只做这个）</h2>
+<p>只做一件事：<code>cd</code> 进今天的文件夹，<code>python save_chat.py</code> 跑起来，粘贴令牌，说一句带你名字和爱好的话，等它回完，输入“退出”，再跑一次，直接问它“你还记得我叫什么吗”，看到它答对了，今天就算没白学。</p>
+
+<h2>防屎山提醒</h2>
+<p>今天的屎山在“只存不剪”的文件里：<code>chat_history.json</code> 只会越长越大，每次调用又要把整份记录重发一遍——又贵又慢，还迟早会撞上模型一次能读的字数上限。今天的规矩就两条：<b>文件里只存对话，不存令牌</b>；<b>记录长了要敢剪</b>，只留最近的几轮和最开头那句 system。剪的办法后面再学，今天先把“存下来、读回来”练熟。</p>
+
+<h2>明天预告</h2>
+<p>明天（11 月 25 日，星期三）阶段 1 第 5 课见，继续往“能自己干活的 Agent”走。</p>
+
+<div class="nav">
+  <a href="../../index.html">← 回到首页</a>
+  <span>第 9 天 · 阶段 1</span>
+</div>
+
+<footer>
+  <p>原创学习笔记 · Agent-learn · 2026-11-24</p>
+</footer>
+
+</div>
+<script>
+// 增强功能：统计自查打勾数。JS 被拦截时页面照常可用，只是没有计数。
+(function () {
+  var boxes = document.querySelectorAll('#checklist input[type=checkbox]');
+  var text = document.getElementById('progress');
+  function update() {
+    var n = 0;
+    boxes.forEach(function (b) { if (b.checked) n++; });
+    text.textContent = '已完成 ' + n + ' / ' + boxes.length + (n === boxes.length ? ' · 今天过关！' : '');
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  update();
+})();
+</script>
+</body>
+</html>
