@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 12 天 · 给 Agent 再添两个工具 — Agent-learn</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; color: #1f2937; background: #f8fafc; line-height: 1.75; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 64px; }
+.top { background: #111827; color: #fff; border-radius: 16px; padding: 22px 24px; }
+.top h1 { margin: 0 0 6px; font-size: 24px; }
+.top p { margin: 3px 0; color: #d1d5db; }
+.top .meta { color: #9ca3af; font-size: 14px; }
+h2 { margin-top: 34px; font-size: 20px; border-left: 4px solid #2563eb; padding-left: 10px; }
+h3 { margin-top: 24px; font-size: 17px; }
+p { margin: 8px 0; }
+a { color: #2563eb; }
+pre { background: #111827; color: #e5e7eb; padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+pre .c { color: #9ca3af; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+pre code { background: none; padding: 0; }
+.note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.warn { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.good { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 10px 14px; margin: 14px 0; }
+.quiz { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+.quiz h3 { margin-top: 0; }
+/* CSS-only reveal: works even when JS is blocked (QQ / WeChat in-app browsers) */
+.reveal input { display: none; }
+.reveal label { display: inline-block; background: #2563eb; color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; margin-top: 8px; }
+.reveal .answer { display: none; margin-top: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; }
+.reveal input:checked ~ .answer { display: block; }
+.reveal input:checked ~ label { display: none; }
+.check { list-style: none; padding: 0; }
+.check li { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.check input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; }
+.nav { margin-top: 36px; display: flex; justify-content: space-between; }
+.nav a { text-decoration: none; }
+footer { margin-top: 36px; color: #6b7280; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <h1>第 12 天 · 给 Agent 再添两个工具</h1>
+  <p>2026 年 11 月 27 日 · 星期五 · 第 12 天 · 阶段 2</p>
+  <p class="meta">标准版 30–60 分钟 · 保底版 10 分钟（只做“保底任务”那一节）</p>
+</div>
+
+<h2>今天要达到什么</h2>
+<p>昨天你的 Agent 只有一只手：计算器，会算数。今天再给它添两只手——<b>读文件</b>（<code>read_file</code>）和<b>列文件</b>（<code>list_files</code>）。添完之后，问它“notes.txt 里写了什么”，它自己会去读文件；问它“这个文件夹里有什么”，它自己会去列清单；问算术题，它还是去找计算器。三件事，三只手，模型自己挑。</p>
+<p>今天最重要的一句话先放在这里：<b>加工具不用改循环。</b><code>agent_turn()</code>、<code>run_tool()</code>、<code>parse_tool_call()</code> 一个字都不用动——只往登记表里加两行，再在设定里告诉模型一声，就够了。昨天搭的架子，今天直接接着用。这就是“模型 + 工具 + 循环”这个架子好用的地方：手可以越添越多，架子不用重搭。</p>
+<p>还有一件事今天要亲手试：<b>模型挑错工具的时候怎么办。</b>让它读一个不存在的文件，看它拿到“没有这个文件”之后是卡死、还是自己换个办法——这就是计划页里说的“故意弄坏一次”的第一次预演。</p>
+
+<h2>1 · 加工具只改两处：登记表 + 设定</h2>
+<p>先看登记表 <code>TOOLS</code>。昨天它只有一行，今天加两行：</p>
+<pre><code>TOOLS = {
+    "calculator": {
+        "description": "算一道加减乘除算式：args 里写 expression，比如 23*47。",
+        "run": run_calculator,
+    },
+    "read_file": {
+        "description": "读当前文件夹里的一个文本文件：args 里写 filename，比如 notes.txt。",
+        "run": run_read_file,
+    },
+    "list_files": {
+        "description": "列出当前文件夹里有哪些文件：args 不用写东西。",
+        "run": run_list_files,
+    },
+}</code></pre>
+<p>每一行还是老样子：名字对应到一个函数。再看设定 <code>SYSTEM_PROMPT</code>，也要同步告诉模型：</p>
+<pre><code>SYSTEM_PROMPT = (
+    "你是一个耐心、简短回答问题的助手。\n"
+    "你有三个工具可以用：\n"
+    "- calculator：算一道加减乘除算式，比如 23*47。\n"
+    "- read_file：读当前文件夹里的一个文本文件，比如 notes.txt。\n"
+    "- list_files：列出当前文件夹里有哪些文件。\n"
+    "需要用工具的时候，不要自己猜，直接只回一行 JSON：\n"
+    '{"tool": "read_file", "args": {"filename": "notes.txt"}}\n'
+    "问算数就用 calculator，问文件里写了什么就用 read_file，"
+    "问文件夹里有什么就用 list_files。\n"
+    "不需要用工具的时候，就直接用一句话回答问题。"
+)</code></pre>
+<p>注意设定里那句“问什么就用什么”：工具越多，模型越需要一句“什么时候用哪一个”。不写这句，模型可能什么问题都想先列一下文件夹——问“你好”也要列个清单，那就跟昨天“问你好也要算一道题”一样本末倒置了。设定里的每一句，都是在帮模型做选择。</p>
+<div class="note"><p><b>为什么循环不用改：</b><code>agent_turn()</code> 根本不认识 calculator、read_file 这些名字，它只认识“工具调用”这个形状：拆出 <code>tool</code> 和 <code>args</code>，交给 <code>run_tool()</code>，拿到结果喂回去。工具是哪个、参数是什么，全在登记表和设定里。所以新工具只要符合“一个函数 + 登记表一行 + 设定一句话”这个形状，循环直接就能用——这就是第 11 天留接口的意义。</p></div>
+
+<h2>2 · 读文件工具的三道围栏</h2>
+<p>计算器那课留了一条线：<b>工具执行的是外面来的东西，先验货再动手。</b>算式要验，文件名更要验——文件名也是模型回来的东西，照单全收会出事。<code>read_file()</code> 验三道：</p>
+<p><b>第一道：只认一个文件名，不认带路的文件路径。</b>文件名里出现 <code>/</code>、<code>\</code> 或者以 <code>..</code> 开头，直接拒绝。为什么？<code>..</code> 会跑到上一级文件夹，<code>/</code> 开头的绝对路径能指向电脑上任何一个文件。今天不拦，明天模型一句“读一下 ../../xxx”，你的程序就照读了。工具的活动范围，必须由程序说了算，不能由模型回来的字符串说了算。</p>
+<p><b>第二道：只读文本文件。</b>后缀只认 <code>.txt</code>、<code>.md</code>、<code>.py</code>、<code>.json</code>，别的（比如图片、程序）读了也没用，直接回一句“只能读这几种”。</p>
+<p><b>第三道：文件不存在也不崩。</b>先 <code>os.path.exists()</code> 看一眼，没有就回一句“没有这个文件，先用 list_files 看看文件夹里到底有什么”。注意这句话的后半句：它不只是报错，还给模型指了一条路——不知道有什么，就先列清单。这句指路很关键，第 3 节会看到它起作用。</p>
+<p>还有一个容易忽略的围栏：<b>一次最多读 2000 字。</b>文件太长只给开头，多了不给。为什么？工具结果最后要原样喂回对话记录里，而对话记录是按字数花钱的——第 10 天剪记忆就是为了省这个钱。一个几万字的文件一口气塞进去，记录立刻撑爆，钱和速度一起遭殃。只给开头，模型真需要再往下读，再调一次工具。</p>
+<div class="warn"><p><b>围栏是工具的，不是模型的：</b>别指望在设定里写“请不要读奇怪的文件”就万事大吉——设定只是建议，模型可能照做也可能不照做。而 <code>read_file()</code> 里的三道检查是代码，文件名过不了就是过不了，模型说什么都没用。安全规则要写在执行的那一层，不要只写在商量的那一层。</p></div>
+
+<h2>3 · 模型怎么挑工具：挑错了也不怕</h2>
+<p>三个工具摆在一起，模型靠什么挑？靠设定里“问什么就用什么”那几句，和每个工具的 <code>description</code>。它读到你的问题，先想一想哪个工具的说明最对得上，再回一行 JSON。拿三句话走一遍：</p>
+<pre><code>你：“看看这个文件夹里有什么”
+模型：{"tool": "list_files", "args": {}}
+你：“notes.txt 里写了什么”
+模型：{"tool": "read_file", "args": {"filename": "notes.txt"}}
+你：“23乘47，再加100，等于多少”
+模型：{"tool": "calculator", "args": {"expression": "23*47"}}</code></pre>
+<p>挑错了会怎么样？两种情况。第一种，模型报了一个根本不存在的工具名，比如 <code>{"tool": "delete_file", ...}</code>——<code>run_tool()</code> 在登记表里找不到，回一句“没有这个工具，我只会用：calculator、read_file、list_files”，这句话喂回去，模型下一圈就会换一个登记表里有的。第二种，工具名是对的，但参数是错的，比如让它读 <code>aaa.txt</code>，文件并不存在——<code>read_file()</code> 回一句“没有这个文件，先用 list_files 看看文件夹里到底有什么”，喂回去，模型下一圈很可能先调 <code>list_files</code> 看看有什么，再读真正存在的文件。</p>
+<p>看明白了吗？<b>工具返回的错误也是一次结果，喂回去，模型就能自己纠正。</b>循环的妙处就在这里：模型不需要一次就挑对，只要每一圈都能拿到反馈，它就能越走越对。Agent 的“聪明”，一半在模型会想，一半在循环肯把真实结果——包括报错——原样告诉它。</p>
+<p>所以今天动手试的第四步，就是故意让它读一个不存在的文件，亲眼看它怎么纠正自己。别怕它答错，答错了再纠正，正是你要观察的东西。</p>
+
+<h2>4 · 完整代码：file_tool.py</h2>
+<p>文件已经放在今天的文件夹里了，名字叫 <code>file_tool.py</code>。它是昨天的 <code>first_tool.py</code> 再往前一步：<code>get_reply()</code>、<code>ask()</code>、<code>load_history()</code>、<code>save_history()</code>、<code>trim_messages()</code>、<code>_calc()</code>、<code>calculator()</code>、<code>run_calculator()</code>、<code>parse_tool_call()</code>、<code>agent_turn()</code> 原样没动，只加了两个工具和一句设定。</p>
+<pre><code>import ast
+import json
+import os
+
+import requests
+
+BASE_URL = "https://api.helloltq.dpdns.org/v1"
+MODEL = "deepseek-v4.1-flash-1017"
+HISTORY_FILE = "chat_history.json"
+SYSTEM_PROMPT = (
+    <span class="c"># 三个工具 + 各自什么时候用（见第 1 节全文）</span>
+    ...
+)
+MAX_TURNS = 6
+MAX_TOOL_ROUNDS = 3
+MAX_READ_CHARS = 2000
+ALLOWED_SUFFIXES = (".txt", ".md", ".py", ".json")
+
+def get_reply(data):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def ask(api_key, messages):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def load_history():
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def save_history(messages):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def trim_messages(messages, max_turns=MAX_TURNS):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+<span class="c"># ---------- 昨天的工具，原样没动 ----------</span>
+
+def _calc(node):
+    <span class="c"># 沿着算式这棵小树一格一格算，只认数字和加减乘除、括号。</span>
+    ...
+
+def calculator(expression):
+    <span class="c"># 第一个工具：算一道加减乘除算式，返回结果字符串。</span>
+    ...
+
+def run_calculator(args):
+    <span class="c"># 从工具参数里取出 expression，交给 calculator。</span>
+    ...
+
+<span class="c"># ---------- 今天的新东西：两个工具 ----------</span>
+
+def read_file(filename):
+    <span class="c"># 第二个工具：读当前文件夹里的一个文本文件。</span>
+    <span class="c"># 三道围栏：不认带路的路径、只读四种文本后缀、文件不存在回一句话。</span>
+    <span class="c"># 太长只给前面 2000 字。</span>
+    ...
+
+def run_read_file(args):
+    <span class="c"># 从工具参数里取出 filename，交给 read_file。</span>
+    ...
+
+def run_list_files(args):
+    <span class="c"># 第三个工具：列出当前文件夹里有哪些文件，带大小。</span>
+    <span class="c"># args 用不上也要占着位置，三个工具的入口长一个样。</span>
+    ...
+
+TOOLS = {
+    "calculator": {"description": "...", "run": run_calculator},
+    "read_file": {"description": "...", "run": run_read_file},
+    "list_files": {"description": "...", "run": run_list_files},
+}
+
+def run_tool(name, args):
+    <span class="c"># 和昨天一模一样，没动：按名字找到工具并执行。</span>
+    ...
+
+def parse_tool_call(text):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def agent_turn(api_key, messages):
+    <span class="c"># 和昨天一模一样，没动：最多转 3 圈。</span>
+    ...
+
+def main():
+    <span class="c"># 多了一句提醒：读回的旧设定里没有新工具，就提示先删 chat_history.json。</span>
+    ...</code></pre>
+<p>完整代码在文件夹里的 <code>file_tool.py</code>，上面省略号的地方和昨天的文件一字不差。文件夹里还放了一个 <code>notes.txt</code>，几行本周备忘，第一次试读文件就用它，不用你自己先造文件。</p>
+
+<h2>5 · 一行一行读懂它</h2>
+<p><b>为什么 <code>run_list_files()</code> 也要占着 <code>args</code> 这个位置？</b>列文件不需要任何参数，但登记表里三个工具的入口必须长一个样：<code>run_tool()</code> 调用的时候只会写 <code>tool["run"](args)</code> 这一句，它不知道、也不应该知道哪个工具要参数、哪个不要。入口长得一样，登记表才能一行加一个工具，不用回头去改 <code>run_tool()</code>。这就是接口统一的好处：今天看起来多余的一个参数，是明天加第四个、第五个工具时不用返工的保证。</p>
+<p><b>为什么只给文件的前 2000 字？</b>因为工具结果要原样喂回对话记录，而记录是按字数花钱、按长度占上下文的。第 10 天你亲手剪过记忆，知道记录一长就得剪；工具结果也一样，不能无节制地塞。2000 字是个够用的开头：模型看完开头还想看，再调一次工具接着读——分次读，和剪记忆是同一个道理：<b>上下文省着用。</b></p>
+<p><b>旧设定读回来怎么办？</b>和昨天一样的坑，换了个样子：<code>load_history()</code> 读回的旧设定里只有计算器，模型就不知道自己多了两个工具。所以今天第一次跑，还是先删掉旧的 <code>chat_history.json</code>。新加了一道保险：主程序读回记录后会检查设定里有没有 <code>read_file</code> 这个词，没有就先印一句提醒，再让你决定——代码会提醒，但删还是你动手。记住这条规律：<b>工具变了，设定就要跟着变；设定存在旧文件里，旧文件就要先清掉。</b></p>
+<p><b>挑错工具和算错算式，谁的错？</b>昨天说过：模型把算式写错，工具会老老实实算出一个错的答案——工具只负责“算对给它的算式”。今天一样：模型挑错工具，程序只负责“执行它挑的那个”，再把真实结果喂回去。挑错了不怕，怕的是没有反馈：只要每一圈的结果都如实喂回去，模型就有机会自己纠正。Agent 的纠错能力不是模型一次答对，而是循环不断给反馈。</p>
+
+<h2>6 · 动手试：亲眼看见模型自己挑工具</h2>
+<p>第一步，<b>先把旧的 <code>chat_history.json</code> 删掉</b>（或者移到别的文件夹备份）。原因和昨天一样：旧设定里没有新工具。主程序这次会先提醒你，但删还是得你动手。</p>
+<p>第二步，<code>cd</code> 进今天的文件夹（放 <code>file_tool.py</code> 和 <code>notes.txt</code> 的那个），<code>python file_tool.py</code> 跑起来，粘贴令牌。注意一定要先进文件夹再跑：<code>read_file</code> 和 <code>list_files</code> 看的都是“当前文件夹”，站错地方，它们看到的就是另一摞文件。</p>
+<p>第三步，连续问三句，每句看一行“模型想用工具 …”：先问“看看这个文件夹里有什么”，应该调 <code>list_files</code>；再问“notes.txt 里写了什么”，应该调 <code>read_file</code>；最后问“23乘47，再加100，等于多少”，应该调 <code>calculator</code>。三句三种工具，都对上了，说明模型真的在“挑”，不是逮着一个工具用到死。</p>
+<p>第四步（今天的重点实验）：问一句“读一下 aaa.txt 里写了什么”。这个文件不存在，程序会回“没有这个文件，先用 list_files 看看文件夹里到底有什么”。盯着下一圈：模型是直接认错，还是先调 <code>list_files</code> 看一眼、再读一个真正存在的文件？不管它选哪种，你都亲眼看到了“报错喂回去 → 模型自己换办法”这个过程。记下它是怎么选的，明天对照。</p>
+<p>四步做完，结论就清楚了：工具可以一个一个往上加，循环不用动；模型挑错了不怕，有反馈就能纠正；但工具的围栏必须写在代码里，不能只写在设定里——这三句，就是今天的全部收获。</p>
+
+<h2>读代码小题，4 道，带答案</h2>
+
+<div class="quiz">
+  <h3>第 1 题</h3>
+  <p>今天加了两个新工具，<code>agent_turn()</code>、<code>run_tool()</code>、<code>parse_tool_call()</code> 为什么一个字都不用改？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q1">
+    <label for="q1">显示答案</label>
+    <div class="answer">因为循环根本不认识具体的工具名，它只认识“工具调用”这个形状：拆出 tool 和 args，交给 run_tool，拿到结果喂回去。工具是哪个、参数是什么，全在登记表 TOOLS 和设定 SYSTEM_PROMPT 里。加工具只改这两处，循环直接就能用——这就是第 11 天留接口的意义：手可以越添越多，架子不用重搭。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 2 题</h3>
+  <p><code>read_file()</code> 拒绝文件名里带 <code>/</code> 或 <code>..</code>，是在防什么？为什么不能只在设定里写一句“请不要读奇怪的文件”？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q2">
+    <label for="q2">显示答案</label>
+    <div class="answer">防模型回来的文件名跑出当前文件夹：.. 会跑到上一级，/ 开头的绝对路径能指向电脑上任何文件。文件名和算式一样，都是外面来的东西，不能照单全收。设定只是建议，模型可能照做也可能不照做；而 read_file 里的检查是代码，过不了就是过不了，模型说什么都没用。安全规则要写在执行的那一层，不要只写在商量的那一层。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 3 题</h3>
+  <p>模型让它读一个不存在的 <code>aaa.txt</code>，程序回了一句“没有这个文件”。接下来会发生什么？模型有可能怎么纠正自己？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q3">
+    <label for="q3">显示答案</label>
+    <div class="answer">这句报错会像正常结果一样被包成人话、喂回对话里，模型下一圈就能看到。一种可能是它先调 list_files 看看文件夹里到底有什么，再读一个真正存在的文件；另一种是直接告诉你没有这个文件。两种都是对的——关键是它没有卡死：工具返回的错误也是一次结果，喂回去，模型就能自己换办法。Agent 的纠错能力不是一次答对，而是循环不断给反馈。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 4 题</h3>
+  <p><code>read_file()</code> 只给文件的前 2000 字，和第 10 天剪记忆有什么共同道理？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q4">
+    <label for="q4">显示答案</label>
+    <div class="answer">都是“上下文省着用”。工具结果要原样喂回对话记录，而记录是按字数花钱、按长度占上下文的；一个几万字的文件一口气塞进去，记录立刻撑爆，钱和速度一起遭殃。只给开头 2000 字，模型真需要再往下读，就再调一次工具——分次读，和剪记忆一样，都是不让记录无节制地变长。</div>
+  </div>
+</div>
+
+<h2>自查：今天算过关吗</h2>
+<p>下面每一项，能做到就打个勾（打勾只保存在你自己的浏览器里，不会上传到任何地方）。三项都打勾，今天就算过关。</p>
+<ul class="check" id="checklist">
+  <li><label><input type="checkbox"> 我能说出加工具只改两处：登记表 TOOLS 加一行，设定 SYSTEM_PROMPT 告诉模型一声，循环一个字不用动</label></li>
+  <li><label><input type="checkbox"> 我亲眼看到模型自己挑工具：列文件、读 notes.txt、算 23*47，三句调了三个不同的工具</label></li>
+  <li><label><input type="checkbox"> 我能说出 read_file 的三道围栏是防什么的：不认带路的路径、只读四种文本后缀、一次最多给 2000 字</label></li>
+</ul>
+<p id="progress">已完成 0 / 3</p>
+
+<h2>保底任务（10 分钟，没空就只做这个）</h2>
+<p>只做一件事：先删掉旧的 <code>chat_history.json</code>，<code>cd</code> 进今天的文件夹，<code>python file_tool.py</code> 跑起来，粘贴令牌，问一句“看看这个文件夹里有什么”，再问一句“notes.txt 里写了什么”，亲眼看到“模型想用工具 list_files”和“模型想用工具 read_file”这两行，就行。</p>
+
+<h2>防屎山提醒</h2>
+<p>今天的屎山在“一口气把工具加满”里：登记表加一行很容易，但每加一个工具，模型要读的说明就多一段、挑错的概率就大一分。今天只加两个，跑通了、看明白模型怎么挑的，再往下加。执行命令的工具今天先别碰——它比读文件危险得多，下一课先立好规矩（白名单 + 拒绝删改）再动手。</p>
+
+<h2>明天预告</h2>
+<p>明天（11 月 28 日，星期六）阶段 2 第 3 课见：给 Agent 第一个“动手改东西”的工具——执行一条安全的命令。但动手之前先立规矩：只许跑白名单里的命令，删文件、改文件的一律不接。</p>
+
+<div class="nav">
+  <a href="../../index.html">← 回到首页</a>
+  <span>第 12 天 · 阶段 2</span>
+</div>
+
+<footer>
+  <p>原创学习笔记 · Agent-learn · 2026-11-27</p>
+</footer>
+
+</div>
+<script>
+// 增强功能：统计自查打勾数。JS 被拦截时页面照常可用，只是没有计数。
+(function () {
+  var boxes = document.querySelectorAll('#checklist input[type=checkbox]');
+  var text = document.getElementById('progress');
+  function update() {
+    var n = 0;
+    boxes.forEach(function (b) { if (b.checked) n++; });
+    text.textContent = '已完成 ' + n + ' / ' + boxes.length + (n === boxes.length ? ' · 今天过关！' : '');
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  update();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 11 天 · 给 Agent 第一个真正的工具 — Agent-learn</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; color: #1f2937; background: #f8fafc; line-height: 1.75; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 64px; }
+.top { background: #111827; color: #fff; border-radius: 16px; padding: 22px 24px; }
+.top h1 { margin: 0 0 6px; font-size: 24px; }
+.top p { margin: 3px 0; color: #d1d5db; }
+.top .meta { color: #9ca3af; font-size: 14px; }
+h2 { margin-top: 34px; font-size: 20px; border-left: 4px solid #2563eb; padding-left: 10px; }
+h3 { margin-top: 24px; font-size: 17px; }
+p { margin: 8px 0; }
+a { color: #2563eb; }
+pre { background: #111827; color: #e5e7eb; padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+pre .c { color: #9ca3af; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+pre code { background: none; padding: 0; }
+.note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.warn { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.good { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 10px 14px; margin: 14px 0; }
+.quiz { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+.quiz h3 { margin-top: 0; }
+/* CSS-only reveal: works even when JS is blocked (QQ / WeChat in-app browsers) */
+.reveal input { display: none; }
+.reveal label { display: inline-block; background: #2563eb; color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; margin-top: 8px; }
+.reveal .answer { display: none; margin-top: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; }
+.reveal input:checked ~ .answer { display: block; }
+.reveal input:checked ~ label { display: none; }
+.check { list-style: none; padding: 0; }
+.check li { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.check input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; }
+.nav { margin-top: 36px; display: flex; justify-content: space-between; }
+.nav a { text-decoration: none; }
+footer { margin-top: 36px; color: #6b7280; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <h1>第 11 天 · 给 Agent 第一个真正的工具</h1>
+  <p>2026 年 11 月 26 日 · 星期四 · 第 11 天 · 阶段 2</p>
+  <p class="meta">标准版 30–60 分钟 · 保底版 10 分钟（只做“保底任务”那一节）</p>
+</div>
+
+<h2>今天要达到什么</h2>
+<p>阶段 1 收尾了：你的聊天程序会调 API、会拆回答、会多轮聊、会存记忆、还会剪记忆。但它到现在为止只会一件事——<b>聊天</b>。问它“23 乘 47 是多少”，它只能凭语感猜一个数，猜错了你也不知道。</p>
+<p>从今天起进<b>阶段 2：手写工具调用和 Agent 循环（先不用框架）</b>。这个阶段的目标是：不靠任何框架，自己写出“想一想 → 决定用什么工具 → 执行 → 看结果 → 再想一想”这个循环。理解了这个，再看任何 Agent 框架都知道它在干什么。</p>
+<p>今天是阶段 2 的第 1 课，只做一件事：给 Agent 第一个真正的工具——一个<b>计算器</b>。做完今天，你的程序第一次不再只是“会说话”，而是“会动手”：模型说要算数，程序就真的替它算一遍，再把准的答案喂回去。</p>
+<p>先把一句话钉死：<b>模型自己不会跑代码。</b>它只能用文字告诉你“我要用计算器算 23*47”，真正按下计算器、拿到 1081 的，是你的程序。今天的全部活儿，就是把这句“告诉”和“按下”接起来。</p>
+
+<h2>1 · 工具到底是什么：一个函数 + 一句说明</h2>
+<p>工具没有你想的那么神秘。它就是两样东西拼在一起：</p>
+<p><b>第一，一个 Python 函数。</b>今天的计算器就是一个函数 <code>calculator(expression)</code>：传进去 <code>"23*47"</code>，返回 <code>"1081"</code>。它和你以前写的函数没有任何区别——输入一个东西，输出一个东西。</p>
+<p><b>第二，一句告诉模型的说明。</b>模型看不见你的代码，所以要在 system 设定里写清楚：有一个叫 calculator 的工具，什么时候该用它，用的时候按什么格式开口。没有这句说明，模型根本不知道世上有个计算器。</p>
+<p>这两样东西一拼，工具就成立了。再把工具记进一张登记表 <code>TOOLS</code>：名字对应到函数，以后想加新工具，只往表里加一行，再在设定里告诉模型一声——这就是今天留给明天的接口。</p>
+<div class="note"><p><b>为什么先拿计算器开刀：</b>因为算数最能暴露“模型只会猜”的短板。大模型算 23*47 靠的是语感，不是真算，数字一大就容易错。而计算器算出来的一定是对的。工具的意义就在这里：<b>模型负责想“要算什么”，工具负责把“算”这件事做对。</b>以后你会给 Agent 加更多工具，道理全是这一个。</p></div>
+
+<h2>2 · 告诉模型怎么开口要工具：一行 JSON 约定</h2>
+<p>模型想用工具时，怎么告诉程序？我们定一个最简单的约定：<b>需要算数时，只回一行 JSON</b>：</p>
+<pre><code>{"tool": "calculator", "args": {"expression": "23*47"}}</code></pre>
+<p>这行 JSON 里 <code>tool</code> 是工具名，<code>args</code> 是传给工具的参数。程序收到回答先试着当 JSON 拆：拆得出来、里面有 <code>tool</code>，就是一次工具调用；拆不出来，就是一句普通回答，直接印出来。</p>
+<p>这个约定要写进 system 设定里，模型才会遵守。新的设定是这样的：</p>
+<pre><code>SYSTEM_PROMPT = (
+    "你是一个耐心、简短回答问题的助手。\n"
+    "你有一个工具可以用：\n"
+    "- calculator：算一道加减乘除算式，比如 23*47。\n"
+    "需要算数的时候，不要自己心算，直接只回一行 JSON：\n"
+    '{"tool": "calculator", "args": {"expression": "23*47"}}\n'
+    "不需要算数的时候，就直接用一句话回答问题。"
+)</code></pre>
+<p>注意最后一句：“不需要算数的时候，就直接回答。”没有这句，模型可能什么问题都想先调一下工具——问“你好”也要算一道题，那就本末倒置了。工具是帮忙的，不是每句话都要用的。</p>
+<p>还有一个小麻烦要提前处理：模型有时会把 JSON 包在 <code>```</code> 代码块里再回你，像这样：</p>
+<pre><code>```json
+{"tool": "calculator", "args": {"expression": "23*47"}}
+```</code></pre>
+<p>直接拿这整段去 <code>json.loads()</code> 会拆失败。所以 <code>parse_tool_call()</code> 先干一件事：开头是 <code>```</code> 就把这层外衣剥掉，再拆。这就是第 7 天的老规矩换了个地方：<b>先处理“回来的东西长什么样”，再处理“它是什么意思”。</b></p>
+
+<h2>3 · Agent 循环长什么样：最多转 3 圈</h2>
+<p>工具调用不是一次性的，是个循环，叫 <code>agent_turn()</code>：</p>
+<pre><code>问模型一次
+  → 是工具调用？执行工具，把结果喂回去，再问一次
+  → 不是工具调用？这就是最终回答，结束</code></pre>
+<p>拿“23 乘 47，再加 100，等于多少”走一遍：第一圈模型回了工具调用，程序算出 1081，喂回去；第二圈模型拿着 1081 再想一想，回了最终回答“等于 1181”。你看，模型第二圈的回答里用上了第一圈工具算出来的数——这就是“想一想 → 用工具 → 看结果 → 再想一想”。</p>
+<p>循环得有个顶：<code>MAX_TOOL_ROUNDS = 3</code>，最多转 3 圈。为什么？因为模型可能一直调工具调下去——算完一个又想算一个，永远不给最终回答。没有顶，程序就会一直问下去，钱和时间一起烧。3 圈还没答完就停下来，印一句“先停下来，你再问一次”，把决定权还给你。</p>
+<p>工具的结果怎么喂回去？今天用了一个最省事的办法：把结果包成一句<b>人话</b>，当作一条 user 消息追加到对话里——“工具 calculator 返回的结果是：1081。请用这个结果回答我刚才的问题。”不需要任何新概念，模型读到的就是一句普通的人话，第 8 天的聊天循环不用改就能接住。以后你会见到更正式的“tool 消息”，道理一样，只是换了个信封。</p>
+
+<h2>4 · 完整代码：first_tool.py</h2>
+<p>文件已经放在今天的文件夹里了，名字叫 <code>first_tool.py</code>。它是昨天的 <code>trim_history.py</code> 再往前一步：<code>get_reply()</code>、<code>ask()</code>、<code>load_history()</code>、<code>save_history()</code>、<code>trim_messages()</code> 原样没动，只加了工具和循环。</p>
+<pre><code>import ast
+import json
+import os
+
+import requests
+
+BASE_URL = "https://api.helloltq.dpdns.org/v1"
+MODEL = "deepseek-v4.1-flash-1017"
+HISTORY_FILE = "chat_history.json"
+SYSTEM_PROMPT = (
+    "你是一个耐心、简短回答问题的助手。\n"
+    "你有一个工具可以用：\n"
+    "- calculator：算一道加减乘除算式，比如 23*47。\n"
+    "需要算数的时候，不要自己心算，直接只回一行 JSON：\n"
+    '{"tool": "calculator", "args": {"expression": "23*47"}}\n'
+    "不需要算数的时候，就直接用一句话回答问题。"
+)
+MAX_TURNS = 6
+MAX_TOOL_ROUNDS = 3
+
+def get_reply(data):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def ask(api_key, messages):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def load_history():
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def save_history(messages):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def trim_messages(messages, max_turns=MAX_TURNS):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+<span class="c"># ---------- 今天的新东西：工具 ----------</span>
+
+def _calc(node):
+    <span class="c"># 沿着算式这棵小树一格一格算，只认数字和加减乘除、括号。</span>
+    ...
+
+def calculator(expression):
+    <span class="c"># 第一个工具：算一道加减乘除算式，返回结果字符串。</span>
+    ...
+
+def run_calculator(args):
+    <span class="c"># 从工具参数里取出 expression，交给 calculator。</span>
+    ...
+
+TOOLS = {
+    "calculator": {
+        "description": "算一道加减乘除算式：args 里写 expression，比如 23*47。",
+        "run": run_calculator,
+    },
+}
+
+def run_tool(name, args):
+    <span class="c"># 按名字找到工具并执行；没有这个工具、参数不对，都回一句话，不崩。</span>
+    ...
+
+def parse_tool_call(text):
+    <span class="c"># 从模型回来的正文里拆出工具调用；不是就回 (None, None)。</span>
+    ...
+
+def agent_turn(api_key, messages):
+    <span class="c"># 一轮 Agent 循环：问模型 → 是工具调用就执行、把结果喂回去再问；</span>
+    <span class="c"># 不是工具调用就是最终回答。最多转 3 圈，防死循环。</span>
+    ...
+
+def main():
+    <span class="c"># 和昨天差不多：读记录、剪一次、循环提问；</span>
+    <span class="c"># 不同的是每轮提问走 agent_turn()，失败整轮撤掉。</span>
+    ...</code></pre>
+<p>完整代码在文件夹里的 <code>first_tool.py</code>，上面省略号的地方和昨天的文件一字不差——改动的地方只有工具和循环那几段，别的不用重新学。</p>
+
+<h2>5 · 一行一行读懂它</h2>
+<p><b>为什么不用 eval 直接算？</b>Python 有个 <code>eval()</code>，传进去一串字符就能当代码跑，算 <code>"23*47"</code> 一行就够。但它太危险了：算式里混进一句 <code>__import__('os').system('...')</code>，它也会照跑——模型回来的东西是不可信的输入，不能直接当代码执行。所以今天用 <code>ast.parse()</code> 先把算式拆成一棵小树，再由 <code>_calc()</code> 一格一格认：只认数字、加减乘除和括号，认到别的就抛错。这条线要刻进脑子里：<b>工具执行的是外面来的东西，先验货再动手。</b>以后你给 Agent 接更厉害的工具（读写文件、跑命令），这条线就是安全底线。</p>
+<p><b>工具结果为什么要记两条消息？</b><code>agent_turn()</code> 里，工具调用那一圈记了两条：一条是模型回的工具调用原文（assistant），一条是工具结果包成的人话（user）。只记结果不记调用，模型下一圈就不知道这个结果是哪来的；只记调用不记结果，模型下一圈还是不知道答案。两条都记，下一圈模型才能对上号：“哦，我刚才让它算 23*47，它回了 1081。”对话记录就是 Agent 的工作台账，缺一笔就对不上账。</p>
+<p><b>失败为什么要整轮撤掉？</b>主程序里 <code>before = len(messages)</code> 先记下提问之前的条数，<code>agent_turn()</code> 回了 <code>None</code>（断网、3 圈没答完），就 <code>del messages[before:]</code> 把这轮新添的消息全撤掉。为什么不能只撤一条？因为一轮 Agent 循环可能已经添了好几条：工具调用、工具结果、再一次工具调用……只撤最后一条，记录里会留下一串没头没尾的半截对话，下一轮模型读到会糊涂。整轮撤掉，记录回到提问之前，干干净净。</p>
+<p><b>算错了是谁的错？</b>如果模型把算式写错了，比如把“23 乘 47”写成 <code>"23+47"</code>，工具会老老实实算出 70——工具只负责“算对给它的算式”，不负责“算式本身对不对”。想让模型少写错算式，办法在设定里：把例子写清楚，把“不要自己心算”写清楚。工具越老实，设定就越重要。</p>
+
+<h2>6 · 动手试：亲眼看见工具被调起来</h2>
+<p>第一步，<b>先把旧的 <code>chat_history.json</code> 删掉</b>（或者移到别的文件夹备份）。为什么？因为 <code>load_history()</code> 会把昨天存下来的设定原样读回来——那份设定里没有工具，模型就不知道自己有计算器。今天第一次跑，必须从新的设定开始。这是今天最容易踩的坑：代码没错，跑起来模型却从不调工具，原因就是读回了旧设定。</p>
+<p>第二步，<code>python first_tool.py</code> 跑起来，粘贴令牌，问一句：“23 乘 47，再加 100，等于多少？”你会看到程序印出“第 1 圈：模型想用工具 calculator，参数是 {'expression': '23*47'}”和“工具返回：1081”，然后模型拿着 1081 回你最终答案。能看到这两行，工具调用就通了。</p>
+<p>第三步，再问一句不用算数的，比如“用一句话介绍一下你自己”。这次程序应该直接印出回答，中间没有任何“想用工具”的字样——模型知道什么时候该用工具、什么时候不用，这本身就是今天要验证的一半。</p>
+<p>第四步（可选，试试边界）：把 <code>MAX_TOOL_ROUNDS</code> 改成 1，再问那道算术题。模型第一圈调了工具、拿到 1081，但还没来得及回最终答案就到顶了，程序会印“转了 1 圈还没给最终回答”。1 圈和 3 圈的区别，亲手试一次就明白了。试完改回 3。</p>
+<p>四步做完，结论就清楚了：Agent 不是一个更聪明的模型，而是一个“模型 + 工具 + 循环”的架子。模型负责想，工具负责做，循环负责把两边接起来——这个架子就是阶段 2 全部课程的地基。</p>
+
+<h2>读代码小题，4 道，带答案</h2>
+
+<div class="quiz">
+  <h3>第 1 题</h3>
+  <p>模型自己会跑代码吗？今天是谁真正算出了 1081？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q1">
+    <label for="q1">显示答案</label>
+    <div class="answer">模型不会。它只回了一行 JSON，说“我要用计算器算 23*47”。真正算出 1081 的是你的程序：parse_tool_call 拆出工具名和参数，run_tool 找到 calculator 并执行，再把结果喂回去。模型负责想“要算什么”，程序负责把“算”这件事做出来——这就是工具调用的分工。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 2 题</h3>
+  <p><code>parse_tool_call()</code> 里，为什么要先处理开头的 <code>```</code>，再去 <code>json.loads()</code>？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q2">
+    <label for="q2">显示答案</label>
+    <div class="answer">因为模型有时会把 JSON 包在 ``` 代码块里再回你，整段文字开头是 ```json，不是 {。直接 json.loads 会拆失败，程序就会误以为这不是工具调用，把整段代码块当普通回答印出来。先剥掉这层外衣再拆，两种回法都能认出来——这是第 7 天的老规矩：先处理“回来的东西长什么样”，再处理“它是什么意思”。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 3 题</h3>
+  <p><code>calculator()</code> 为什么不用 <code>eval()</code> 一行算完，而要先 <code>ast.parse()</code> 再一格一格认？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q3">
+    <label for="q3">显示答案</label>
+    <div class="answer">因为 eval 会把传进去的任何字符都当代码跑，算式里混进一句删文件、跑命令的代码也会照跑——而模型回来的东西是不可信的输入。ast.parse 先把算式拆成一棵小树，_calc 再一格一格认，只认数字和加减乘除、括号，认到别的就抛错。工具执行的是外面来的东西，先验货再动手，这条线以后接更厉害的工具时就是安全底线。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 4 题</h3>
+  <p><code>agent_turn()</code> 里 <code>MAX_TOOL_ROUNDS = 3</code> 是防什么的？如果模型一直调工具不给最终回答，会怎么样？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q4">
+    <label for="q4">显示答案</label>
+    <div class="answer">防死循环。没有顶，模型可能算完一个又想算一个，永远不给最终回答，程序就会一直问下去，钱和时间一起烧。3 圈还没答完就停下来，印一句“先停下来，你再问一次”，把决定权还给你。主程序收到 None 还会把这轮新添的消息整轮撤掉，记录回到提问之前。</div>
+  </div>
+</div>
+
+<h2>自查：今天算过关吗</h2>
+<p>下面每一项，能做到就打个勾（打勾只保存在你自己的浏览器里，不会上传到任何地方）。三项都打勾，今天就算过关。</p>
+<ul class="check" id="checklist">
+  <li><label><input type="checkbox"> 我能说出工具是什么：一个 Python 函数 + 一句告诉模型怎么用的说明，模型只开口、程序替它执行</label></li>
+  <li><label><input type="checkbox"> 我亲眼看到过程序印“模型想用工具 calculator”和“工具返回：1081”，最终答案用上了工具算出来的数</label></li>
+  <li><label><input type="checkbox"> 我能说出 Agent 循环的三步：问模型 → 是工具调用就执行、把结果喂回去再问 → 不是就结束，最多转 3 圈</label></li>
+</ul>
+<p id="progress">已完成 0 / 3</p>
+
+<h2>保底任务（10 分钟，没空就只做这个）</h2>
+<p>只做一件事：先删掉旧的 <code>chat_history.json</code>，<code>cd</code> 进今天的文件夹，<code>python first_tool.py</code> 跑起来，粘贴令牌，问一句“23 乘 47，再加 100，等于多少”，亲眼看到“模型想用工具 calculator”和“工具返回：1081”这两行，就行。</p>
+
+<h2>防屎山提醒</h2>
+<p>今天的屎山在“一口气登记十个工具”里：工具登记表 <code>TOOLS</code> 加一行很容易，但每加一个工具，模型要读的说明就多一段、选错工具的概率就大一分。今天只加一个计算器，先把它跑通、看明白。以后每加一个工具，都先单独跑通再往表里加——工具是 Agent 的手，手不是越多越好，是每只手都靠谱才好。</p>
+
+<h2>明天预告</h2>
+<p>明天（11 月 27 日，星期五）阶段 2 第 2 课见：再给 Agent 添几个工具——让它自己挑用哪一个，顺便看看它挑错的时候怎么办。</p>
+
+<div class="nav">
+  <a href="../../index.html">← 回到首页</a>
+  <span>第 11 天 · 阶段 2</span>
+</div>
+
+<footer>
+  <p>原创学习笔记 · Agent-learn · 2026-11-26</p>
+</footer>
+
+</div>
+<script>
+// 增强功能：统计自查打勾数。JS 被拦截时页面照常可用，只是没有计数。
+(function () {
+  var boxes = document.querySelectorAll('#checklist input[type=checkbox]');
+  var text = document.getElementById('progress');
+  function update() {
+    var n = 0;
+    boxes.forEach(function (b) { if (b.checked) n++; });
+    text.textContent = '已完成 ' + n + ' / ' + boxes.length + (n === boxes.length ? ' · 今天过关！' : '');
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  update();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 10 天 · 记忆太长要剪掉：只留最近几轮 — Agent-learn</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; color: #1f2937; background: #f8fafc; line-height: 1.75; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 64px; }
+.top { background: #111827; color: #fff; border-radius: 16px; padding: 22px 24px; }
+.top h1 { margin: 0 0 6px; font-size: 24px; }
+.top p { margin: 3px 0; color: #d1d5db; }
+.top .meta { color: #9ca3af; font-size: 14px; }
+h2 { margin-top: 34px; font-size: 20px; border-left: 4px solid #2563eb; padding-left: 10px; }
+h3 { margin-top: 24px; font-size: 17px; }
+p { margin: 8px 0; }
+a { color: #2563eb; }
+pre { background: #111827; color: #e5e7eb; padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+pre .c { color: #9ca3af; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+pre code { background: none; padding: 0; }
+.note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.warn { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.good { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 10px 14px; margin: 14px 0; }
+.quiz { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+.quiz h3 { margin-top: 0; }
+/* CSS-only reveal: works even when JS is blocked (QQ / WeChat in-app browsers) */
+.reveal input { display: none; }
+.reveal label { display: inline-block; background: #2563eb; color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; margin-top: 8px; }
+.reveal .answer { display: none; margin-top: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; }
+.reveal input:checked ~ .answer { display: block; }
+.reveal input:checked ~ label { display: none; }
+.check { list-style: none; padding: 0; }
+.check li { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.check input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; }
+.nav { margin-top: 36px; display: flex; justify-content: space-between; }
+.nav a { text-decoration: none; }
+footer { margin-top: 36px; color: #6b7280; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <h1>第 10 天 · 记忆太长要剪掉：只留最近几轮</h1>
+  <p>2026 年 11 月 25 日 · 星期三 · 第 10 天 · 阶段 1</p>
+  <p class="meta">标准版 30–60 分钟 · 保底版 10 分钟（只做“保底任务”那一节）</p>
+</div>
+
+<h2>今天要达到什么</h2>
+<p>昨天你给聊天加了记忆，代价也写在了昨天的提醒里：<code>chat_history.json</code> 只会越长越大，每次调用又要把整份记录重发一遍——又贵又慢，还迟早会撞上模型一次能读的字数上限。今天把这个缺口补上：给记忆定一条规矩，<b>只留设定 + 最近 6 轮对话</b>，多出来的旧轮次剪掉。</p>
+<p>做完今天，你的聊天程序就有了第一条“长期运行的规矩”：记忆不再无限长，花的钱和等的速度都有了上限。Agent 以后要记住“做到哪了”，靠的也是这种取舍——不是什么都留着，而是<b>留最近的、留重要的</b>，旧的敢剪。</p>
+<p>今天的新东西只有一个：列表切片 <code>messages[:1] + messages[-12:]</code>。切片你第 2 天就见过，今天是第一次拿它解决一个真实问题。</p>
+
+<h2>1 · 为什么必须剪：三笔账</h2>
+<p><b>第一笔是钱。</b>每次调用，模型都要先把整份 <code>messages</code> 读一遍再回答，收费按字数算。聊了 50 轮，第 51 轮要付的钱是第 1 轮的几十倍——而你问的只是眼前这一句。旧对话每多留一轮，都是在为一句早就聊完的话反复付钱。</p>
+<p><b>第二笔是上限。</b>模型一次能读的字数是有限的，叫上下文窗口。记录长到超过这个上限，调用会直接失败——不是变慢，是干脆不回。昨天“读和存只认 <code>messages</code>”的程序，在这个问题上是裸奔的：聊得越久，离报错越近。</p>
+<p><b>第三笔是速度。</b>记录越长，模型读得越久，第一句话回来的时间就越长。你之前在中继上感受到的“首字慢”，一部分原因就是这个：每次都要先啃完一整份越来越长的记录。</p>
+<p>三笔账算完，结论只有一个：记忆不能无限长。留多少合适？今天定 6 轮——一轮是一问一答 2 条消息，6 轮就是 12 条，加上开头的 1 条 system 设定，整份记录最多 13 条。这个数字不是标准答案，是一个能先跑起来的规矩：够模型记住你刚才在聊什么，又短到花钱少、回得快。</p>
+
+<h2>2 · 剪的办法：切片，两行就够</h2>
+<p>剪的活儿交给一个新函数 <code>trim_messages()</code>。它不改原列表，而是拼出一个新列表还给你：</p>
+<pre><code><span class="c"># 最多留几轮对话：一轮 = 一问 + 一答 = 2 条消息。</span>
+MAX_TURNS = 6
+
+def trim_messages(messages, max_turns=MAX_TURNS):
+    <span class="c">"""只留设定 + 最近 max_turns 轮对话，其余剪掉，返回新列表。"""</span>
+    keep = 1 + 2 * max_turns
+    if len(messages) &lt;= keep:
+        return messages
+    return messages[:1] + messages[-2 * max_turns:]</code></pre>
+<p><code>messages[:1]</code> 是第 1 条，也就是 system 设定——它必须永远留着，没了它，模型就不知道自己是谁、在聊什么。<code>messages[-2 * max_turns:]</code> 是最后 12 条，也就是最近 6 轮。中间那一段，就是被剪掉的旧对话。</p>
+<p>为什么是 <code>messages[:1] + messages[-12:]</code>，而不是直接取最后 13 条？因为直接取最后 13 条会把 system 设定挤出去：第 14 条消息进来时，列表最后 13 条里已经没有 system 了。设定一旦丢了，模型下次回答的语气、身份都会变——剪旧对话可以，剪设定不行。</p>
+<p>为什么函数返回新列表，而不是直接在原列表上删？因为调用的地方要知道“剪没剪”：主程序拿新列表和旧列表比一下长度，短了就印一句“记录太长了，已经剪到最近 6 轮”，让你亲眼看见记忆被剪过。不动原列表，调用方才好做这个判断。</p>
+<div class="note"><p><b>切片怎么数：</b><code>messages[-12:]</code> 里的 <code>-12</code> 是“倒数第 12 条开始”，冒号后面空着就是“一直取到最后一条”。<code>messages[:1]</code> 是“从开头取到第 1 条（不含第 2 条）”。两个切片拼起来，中间丢掉的部分就是旧对话。这和第 2 天学的列表下标是同一个东西，只是下标换成了负数。</p></div>
+
+<h2>3 · 完整代码：trim_history.py</h2>
+<p>文件已经放在今天的文件夹里了，名字叫 <code>trim_history.py</code>。它就是昨天的 <code>save_chat.py</code> 再往前一步：<code>get_reply()</code>、<code>ask()</code>、<code>load_history()</code>、<code>save_history()</code> 原样没动，只加了 <code>MAX_TURNS</code> 和 <code>trim_messages()</code>，主程序多了两处剪的动作。</p>
+<pre><code>import json
+import os
+
+import requests
+
+BASE_URL = "https://api.helloltq.dpdns.org/v1"
+MODEL = "deepseek-v4.1-flash-1017"
+HISTORY_FILE = "chat_history.json"
+SYSTEM_PROMPT = "你是一个耐心、简短回答问题的助手。"
+<span class="c"># 最多留几轮对话：一轮 = 一问 + 一答 = 2 条消息。</span>
+MAX_TURNS = 6
+
+def get_reply(data):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def ask(api_key, messages):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def load_history():
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def save_history(messages):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def trim_messages(messages, max_turns=MAX_TURNS):
+    <span class="c"># 见第 2 节：只留设定 + 最近 max_turns 轮，其余剪掉。</span>
+    ...
+
+def main():
+    api_key = input("把你的令牌粘贴进来（粘贴后按回车，不会显示在文件里）：").strip()
+    if not api_key:
+        print("没粘贴令牌，先去拿一个再来。")
+        return
+
+    <span class="c"># 读回来先剪一次：上次的记录可能已经很长了。</span>
+    messages = trim_messages(load_history())
+    if len(messages) &gt; 1:
+        print("读回了上次的记录，里面有", len(messages), "条消息，接着聊吧。")
+    print("开始聊天吧，直接打字就行，输入 退出 就结束。")
+    while True:
+        question = input("你：").strip()
+        if question == "退出":
+            print("聊天结束，记录已经存好了，下次打开接着聊。")
+            break
+        if not question:
+            continue
+
+        messages.append({"role": "user", "content": question})
+        reply = ask(api_key, messages)
+        if reply is None:
+            messages.pop()
+            print("这轮没拿到回答，原因上面已经印了，再问一次就行。")
+            continue
+
+        messages.append({"role": "assistant", "content": reply})
+        <span class="c"># 每轮聊完先剪再存：记录永远只有设定 + 最近 6 轮。</span>
+        before = len(messages)
+        messages = trim_messages(messages)
+        if len(messages) &lt; before:
+            print("记录太长了，已经剪到最近", MAX_TURNS, "轮。")
+        save_history(messages)
+        print("大模型：")
+        print(reply)
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<p>完整代码在文件夹里的 <code>trim_history.py</code>，上面省略号的地方和昨天的文件一字不差——改动的地方只有剪的那几行，别的不用重新学。</p>
+
+<h2>4 · 一行一行读懂它</h2>
+<p><b>剪两次，不是剪一次。</b>第一处在启动时：<code>messages = trim_messages(load_history())</code>——昨天存下来的文件可能已经很长了，不读回来先剪一次，第一轮调用就要先付一整份长记录的钱。第二处在每轮聊完、存之前：先剪再存，文件里永远只有 13 条，程序随时关，留下来的也是短的。只剪启动时，聊着聊着又会变长；只剪存之前，第一轮又要先啃长记录。两处都剪，记录在任何时候都不会超。</p>
+<p><b>先剪再存，顺序不能反。</b>如果先存再剪，文件里留下的还是没剪过的长记录，下次读回来又要重剪一次——等于白剪。剪完再存，文件本身就是短的，下次读回来直接就能用。</p>
+<p><b>剪了要说一声。</b><code>before = len(messages)</code> 先记下剪之前的条数，剪完比一下：短了就印“记录太长了，已经剪到最近 6 轮”。这句提醒不是给你看热闹的，是让你知道旧对话已经不在了——下一轮再问“还记得我一开始说的那件事吗”，模型答不出来是正常的，不是它坏了，是你亲手把那段剪掉了。</p>
+<p><b>没回音的那轮还是不存、不剪。</b><code>reply is None</code> 时还是老规矩：<code>pop()</code> 掉那句没回音的人话，再 <code>continue</code>。剪的动作在拿到回答之后，没拿到回答就轮不到它——顺序还是第 8 天、第 9 天那个顺序：先问、拿到回答、记进列表、剪、存。</p>
+
+<h2>5 · 动手试：亲眼看见记忆被剪掉</h2>
+<p>第一步，<code>python trim_history.py</code> 跑起来，粘贴令牌，先说一句带你名字的话，比如“我叫小明”，等它回完，输入“退出”。再跑一次，问一句“你还记得我叫什么吗”，它应该答得出来——记忆还在，剪刀还没动。</p>
+<p>第二步，拿昨天的 <code>chat_history.json</code> 做一次对照：把它复制一份到今天的文件夹里，用记事本打开，在最前面（system 之后）插几轮假对话——比如 10 轮“我问 1 / 它答 1”这样凑数的问答，凑满 20 条以上，保存。再跑 <code>python trim_history.py</code>，启动时它会悄悄把记录剪到 13 条；然后问一句新问题，等它回完，就会看到“记录太长了，已经剪到最近 6 轮”这句提醒。退出后打开文件数一数：只剩 13 条，最前面是 system，后面是你刚问的那几轮，最早插进去的假对话已经没了。</p>
+<p>第三步（可选，试试边界）：把 <code>MAX_TURNS</code> 改成 2 再跑一轮，问一句刚才聊过的事。模型只记得最近 2 轮，更早的就答不出来了——6 轮和 2 轮的区别，亲手试一次就明白了。试完把 <code>MAX_TURNS</code> 改回 6。</p>
+<p>三步做完，结论就清楚了：记忆不是越多越好，留最近 6 轮够用，留太多又贵又慢还可能报错。剪掉的旧对话不是丢了——它还在昨天的 <code>chat_history.json</code> 备份里，只是不再跟着每一轮调用一起付钱了。</p>
+
+<h2>读代码小题，4 道，带答案</h2>
+
+<div class="quiz">
+  <h3>第 1 题</h3>
+  <p><code>trim_messages()</code> 里，为什么是 <code>messages[:1] + messages[-2 * max_turns:]</code>，而不是直接取最后 13 条 <code>messages[-13:]</code>？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q1">
+    <label for="q1">显示答案</label>
+    <div class="answer">因为直接取最后 13 条会把 system 设定挤出去：记录一长，列表最后 13 条里已经没有 system 了。设定一旦丢了，模型下次回答的身份和语气都会变。messages[:1] 是把设定单独留下来，再拼上最后 12 条最近的对话——剪旧对话可以，剪设定不行。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 2 题</h3>
+  <p>主程序里剪了两次：启动时 <code>trim_messages(load_history())</code> 一次，每轮聊完存之前一次。只剪其中一次会怎么样？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q2">
+    <label for="q2">显示答案</label>
+    <div class="answer">只剪启动时：第一轮是短的，但聊着聊着记录又会变长，越往后越贵，迟早撞上限。只剪存之前：启动时读回来的长记录要先完整发一轮，第一轮就要付长记录的钱。两处都剪，记录在任何时候都不会超——启动是短的，每轮结束也是短的。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 3 题</h3>
+  <p><code>trim_messages()</code> 返回的是一个新列表，而不是直接在原列表上删。为什么要这样写？主程序里的 <code>before = len(messages)</code> 是干什么的？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q3">
+    <label for="q3">显示答案</label>
+    <div class="answer">返回新列表，调用方才能拿新旧两个列表比长度：before 先记下剪之前的条数，剪完比一下，短了就印一句“记录太长了，已经剪到最近 6 轮”，让你亲眼看见记忆被剪过。如果直接在原列表上删，删完就不知道原来有多长，也就没法告诉你这一轮剪没剪、剪了多少。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 4 题</h3>
+  <p>记录还短的时候（比如只有 3 轮），<code>trim_messages()</code> 会返回什么？为什么要先判断 <code>len(messages) &lt;= keep</code>？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q4">
+    <label for="q4">显示答案</label>
+    <div class="answer">原样返回，不剪。记录还短，根本不用剪，直接拼切片反而容易把设定和对话数错——比如只有 system + 1 轮时，messages[-12:] 会把整份记录都取回来，再拼上 messages[:1] 就会把 system 重复一遍。先判断“够短就别动”，是第 7 天的老规矩：没问题就别碰，碰了反而容易出新问题。</div>
+  </div>
+</div>
+
+<h2>自查：今天算过关吗</h2>
+<p>下面每一项，能做到就打个勾（打勾只保存在你自己的浏览器里，不会上传到任何地方）。三项都打勾，今天就算过关。</p>
+<ul class="check" id="checklist">
+  <li><label><input type="checkbox"> 我能说出为什么要剪：又贵又慢，还会撞上模型一次能读的字数上限</label></li>
+  <li><label><input type="checkbox"> 我亲眼看到过程序印“记录太长了，已经剪到最近 6 轮”，打开文件数过只剩 13 条</label></li>
+  <li><label><input type="checkbox"> 我能说出剪两次的原因：启动剪一次管第一轮，每轮剪一次管以后每一轮</label></li>
+</ul>
+<p id="progress">已完成 0 / 3</p>
+
+<h2>保底任务（10 分钟，没空就只做这个）</h2>
+<p>只做一件事：<code>cd</code> 进今天的文件夹，<code>python trim_history.py</code> 跑起来，粘贴令牌，聊两三轮，退出后打开 <code>chat_history.json</code>，数一数里面有几条消息，再想一想：聊到第几轮的时候，它会第一次被剪到 13 条。</p>
+
+<h2>防屎山提醒</h2>
+<p>今天的屎山在“剪了就真忘了”里：<code>trim_messages()</code> 剪掉的旧对话是真没了，模型再也想不起来。以后 Agent 要做长任务，光靠“留最近几轮”是不够的——重要的事得另外记下来，比如写进一个单独的“待办文件”或者“要点文件”，而不是全指望对话记录。今天先把“敢剪”练熟，重要的东西另外记，是下一阶段的事。</p>
+
+<h2>明天预告</h2>
+<p>明天（11 月 26 日，星期四）阶段 2 第 1 课见：给 Agent 第一个真正的工具——让它不光会聊天，还能动手做点事。</p>
+
+<div class="nav">
+  <a href="../../index.html">← 回到首页</a>
+  <span>第 10 天 · 阶段 1</span>
+</div>
+
+<footer>
+  <p>原创学习笔记 · Agent-learn · 2026-11-25</p>
+</footer>
+
+</div>
+<script>
+// 增强功能：统计自查打勾数。JS 被拦截时页面照常可用，只是没有计数。
+(function () {
+  var boxes = document.querySelectorAll('#checklist input[type=checkbox]');
+  var text = document.getElementById('progress');
+  function update() {
+    var n = 0;
+    boxes.forEach(function (b) { if (b.checked) n++; });
+    text.textContent = '已完成 ' + n + ' / ' + boxes.length + (n === boxes.length ? ' · 今天过关！' : '');
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  update();
+})();
+</script>
+</body>
+</html>
