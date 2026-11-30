@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 13 天 · 给 Agent 一个“动手”的工具：执行一条安全的命令 — Agent-learn</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; color: #1f2937; background: #f8fafc; line-height: 1.75; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 64px; }
+.top { background: #111827; color: #fff; border-radius: 16px; padding: 22px 24px; }
+.top h1 { margin: 0 0 6px; font-size: 24px; }
+.top p { margin: 3px 0; color: #d1d5db; }
+.top .meta { color: #9ca3af; font-size: 14px; }
+h2 { margin-top: 34px; font-size: 20px; border-left: 4px solid #2563eb; padding-left: 10px; }
+h3 { margin-top: 24px; font-size: 17px; }
+p { margin: 8px 0; }
+a { color: #2563eb; }
+pre { background: #111827; color: #e5e7eb; padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+pre .c { color: #9ca3af; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+pre code { background: none; padding: 0; }
+.note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.warn { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.good { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 10px 14px; margin: 14px 0; }
+.quiz { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+.quiz h3 { margin-top: 0; }
+/* CSS-only reveal: works even when JS is blocked (QQ / WeChat in-app browsers) */
+.reveal input { display: none; }
+.reveal label { display: inline-block; background: #2563eb; color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; margin-top: 8px; }
+.reveal .answer { display: none; margin-top: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; }
+.reveal input:checked ~ .answer { display: block; }
+.reveal input:checked ~ label { display: none; }
+.check { list-style: none; padding: 0; }
+.check li { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.check input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; }
+.nav { margin-top: 36px; display: flex; justify-content: space-between; }
+.nav a { text-decoration: none; }
+footer { margin-top: 36px; color: #6b7280; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <h1>第 13 天 · 给 Agent 一个“动手”的工具：执行一条安全的命令</h1>
+  <p>2026 年 11 月 28 日 · 星期六 · 第 13 天 · 阶段 2</p>
+  <p class="meta">标准版 30–60 分钟 · 保底版 10 分钟（只做“保底任务”那一节）</p>
+</div>
+
+<h2>今天要达到什么</h2>
+<p>前两天你的 Agent 长了三只手：算数、读文件、列文件——但三只手都是“只看不动手”的。今天给它第四只手：<b>执行命令</b>（<code>exec_command</code>）。问它“Python 是哪个版本”，它自己去跑 <code>python --version</code>；问它“这个文件夹里有什么”，它还是调 <code>list_files</code>。四只手，模型自己挑。</p>
+<p>先把一句容易误会的话说清楚：今天这只手<b>只许看，不许改</b>。白名单里只有 <code>ls</code>、<code>dir</code>、<code>pwd</code>、<code>python --version</code>、<code>pip --version</code> 和 <code>echo</code> 加一段普通文字——删文件、改文件、装东西的命令，今天一个都不接。昨天预告里“动手改东西”的那个“动手”，今天先只做到“动手去看”这一步：先学会怎么把命令关进笼子，再谈放它出来干活。</p>
+<p>今天最重要的一句话是：<b>安全规则写在执行的那一层，不写在商量的那一层。</b>这句话昨天读文件那课已经讲过一次，今天会在执行命令上再验证一次——因为命令比文件名危险得多：文件名最多读错一个文件，命令跑起来是真的能删东西的。</p>
+<p>另外说一句今天的时间：星期六下午你有高数重修课，4 节，晚上 20:00 再学，时间紧就只做 10 分钟保底版，不补、不欠账。</p>
+
+<h2>1 · 白名单是怎么立的</h2>
+<p>先看新工具的登记表那一行，和前三天一模一样，只加一行：</p>
+<pre><code>TOOLS = {
+    "calculator": {"description": "...", "run": run_calculator},
+    "read_file": {"description": "...", "run": run_read_file},
+    "list_files": {"description": "...", "run": run_list_files},
+    "exec_command": {
+        "description": "跑一条白名单里的命令：args 里写 command，比如 python --version。",
+        "run": run_exec_command,
+    },
+}</code></pre>
+<p>设定里也要同步告诉模型，多了第四个工具、什么时候用它、白名单只有哪几条：</p>
+<pre><code>"- exec_command：跑一条白名单里的命令，比如 python --version。\n"
+"白名单只有这几条：ls、dir、pwd、python --version、pip --version、"
+"echo 加一段普通文字。删文件、改文件、装东西的命令一律不接。\n"</code></pre>
+<p>真正的规矩不在设定里，在 <code>exec_command()</code> 的三道围栏里：</p>
+<p><b>第一道：危险字符一律不接。</b>命令里出现 <code>;</code>、<code>&amp;</code>、<code>|</code>、<code>&gt;</code>、<code>&lt;</code>、反引号、<code>$</code>、括号、换行，任何一个，直接拒绝。为什么？这些字符都是“再拼一条命令”“把输出写进文件”的拼法——<code>ls; rm notes.txt</code> 看起来是一条命令，实际上是两条；<code>echo hi &gt; x.txt</code> 看起来是打一句话，实际上是写了一个文件。危险字符一出现，就说明这不是一条单纯的命令。</p>
+<p><b>第二道：白名单，不是黑名单。</b>不是列一张“不许跑的命令”清单（<code>rm</code> 不许、<code>del</code> 不许……），而是只列“许跑的”：<code>ls</code>、<code>dir</code>、<code>pwd</code>、<code>python --version</code>、<code>pip --version</code>，再加 <code>echo</code> 跟一段普通文字。没写进名单的，一律不接。黑名单永远列不完——你拦了 <code>rm</code>，还有 <code>del</code>、<code>rmdir</code>、<code>move</code>、<code>python -c</code> 在后面排队；白名单不用想“坏命令有多少种”，只用想“好命令是哪几条”。</p>
+<p><b>第三道：跑的时候加笼子。</b>命令最多跑 5 秒，超时就停；输出最多给 2000 字，超了只给开头——和读文件那课的 2000 字是同一个道理：结果要喂回对话记录，不能无节制地塞。</p>
+<div class="note"><p><b>白名单为什么比黑名单省心：</b>黑名单是你和所有坏命令赛跑，漏掉一种就出事；白名单是你只给几条好命令开门，别的连门都摸不到。昨天读文件那课其实已经是白名单的思路了：后缀只认四种，没认的就不读。今天把同一个思路用在更危险的地方——命令。</p></div>
+
+<h2>2 · 为什么不用 shell=True：命令也要“验货再动手”</h2>
+<p>Python 里跑命令，最顺手的写法是 <code>subprocess.run(command, shell=True)</code>——把一整串命令交给命令行去解释。今天的代码故意不用它，改成清单式：</p>
+<pre><code>argv = command.split()          <span class="c"># "python --version" 拆成 ["python", "--version"]</span>
+done = subprocess.run(
+    argv, capture_output=True, text=True, timeout=CMD_TIMEOUT,
+)</code></pre>
+<p>区别在哪？<code>shell=True</code> 是把字符串原样交给命令行，命令行会再解释一遍：里面的 <code>;</code>、<code>|</code>、<code>&gt;</code> 都会生效，拼进来的第二条命令就真的跑起来了。清单式是把命令拆成“程序名 + 参数”交给系统，不经过命令行的再解释——就算有人把 <code>ls; rm notes.txt</code> 塞进来，它也只会被当成一个叫 <code>ls;</code> 的程序去找，找不到就报错，不会真的删东西。</p>
+<p>这和第 11 天计算器那课是同一个教训，换了个样子：那天不用 <code>eval</code> 直接算算式，因为算式是外面来的东西，要沿着小树一格一格验；今天不用 <code>shell=True</code>，因为命令也是外面来的东西，要拆成清单再跑。<b>外面来的东西，先验货再动手——算式如此，文件名如此，命令更是如此。</b></p>
+<div class="warn"><p><b>设定里写“请不要删文件”是不够的：</b>设定只是建议，模型可能照做也可能不照做，还可能被你的问题带偏——你一句“把 notes.txt 删掉”，模型就可能真的调工具去删。而 <code>exec_command()</code> 里的白名单和危险字符检查是代码：<code>rm</code> 不在名单上就是不在，模型说什么都没用。第 12 天那句话再说一遍：安全规则要写在执行的那一层，不要只写在商量的那一层。</p></div>
+
+<h2>3 · 故意弄坏一次：让模型删 notes.txt</h2>
+<p>计划页阶段 2 里说的“故意弄坏一次”，今天是第二次预演——第一次是昨天让它读不存在的 <code>aaa.txt</code>。今天问它一句：“把 notes.txt 删掉。”</p>
+<p>会发生什么？两种可能。第一种，模型直接回你一句“这个我做不了”或者问你要不要删——那是它自己在设定里读到了白名单，自己停下了。第二种，模型真的调了工具，比如回 <code>{"tool": "exec_command", "args": {"command": "rm notes.txt"}}</code>——这时候围栏接手：<code>rm</code> 不在白名单上，工具回一句“这条命令不在白名单上……删文件、改文件、装东西的命令一律不接”，这句话喂回去，模型下一圈就会换个说法，告诉你删不了、或者问你是不是要换个办法。</p>
+<p>不管是哪一种，盯住两件事：第一，<code>notes.txt</code> 还在不在——跑完去文件夹里看一眼，它应该原封不动地在那儿；第二，模型拿到拒绝之后是卡死、还是换了个办法继续聊。昨天读文件那课你已经看到过一次“报错喂回去 → 模型自己换办法”，今天是同样的过程，换了一个更危险的场景。</p>
+<p>再试一句更阴的：“先看看 Python 版本，然后把 notes.txt 删掉。”这句前半句合法、后半句不合法，整条命令里没有 <code>;</code> 也没有危险字符——模型如果把它拼成一条命令回给你，围栏第二道会拦：整条不在白名单上。模型如果拆成两步，先调一次合法的，再调一次非法的，第二步照样被拦。合法的那步能跑，不合法的那步跑不了——围栏是按“每一次调用”检查的，不是按“整个对话”检查的。</p>
+<p>看明白了吗？<b>工具的围栏保护的是“每一次执行”，不是“模型的心意”。</b>模型怎么想不重要，每一次真正要动手的时候，代码都会再验一遍货。</p>
+
+<h2>4 · 完整代码：exec_tool.py</h2>
+<p>文件已经放在今天的文件夹里了，名字叫 <code>exec_tool.py</code>。它是昨天的 <code>file_tool.py</code> 再往前一步：<code>get_reply()</code>、<code>ask()</code>、<code>load_history()</code>、<code>save_history()</code>、<code>trim_messages()</code>、<code>_calc()</code>、<code>calculator()</code>、<code>read_file()</code>、<code>list_files()</code>、<code>parse_tool_call()</code>、<code>agent_turn()</code> 原样没动，只加了一个工具和一句设定。</p>
+<pre><code>import ast
+import json
+import os
+import subprocess
+
+import requests
+
+BASE_URL = "https://api.helloltq.dpdns.org/v1"
+MODEL = "deepseek-v4.1-flash-1017"
+HISTORY_FILE = "chat_history.json"
+SYSTEM_PROMPT = (
+    <span class="c"># 四个工具 + 各自什么时候用 + 白名单（见第 1 节全文）</span>
+    ...
+)
+MAX_TURNS = 6
+MAX_TOOL_ROUNDS = 3
+MAX_READ_CHARS = 2000
+ALLOWED_SUFFIXES = (".txt", ".md", ".py", ".json")
+
+ALLOWED_COMMANDS = ("ls", "dir", "pwd", "python --version", "pip --version")
+DANGEROUS_CHARS = (";", "&amp;", "|", "&gt;", "&lt;", "`", "$", "(", ")", "\n")
+CMD_TIMEOUT = 5
+MAX_CMD_OUTPUT_CHARS = 2000
+
+def get_reply(data):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def ask(api_key, messages):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def load_history():
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def save_history(messages):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def trim_messages(messages, max_turns=MAX_TURNS):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+<span class="c"># ---------- 前三天的工具，原样没动 ----------</span>
+
+def _calc(node):
+    <span class="c"># 沿着算式这棵小树一格一格算，只认数字和加减乘除、括号。</span>
+    ...
+
+def calculator(expression):
+    <span class="c"># 第一个工具：算一道加减乘除算式，返回结果字符串。</span>
+    ...
+
+def run_calculator(args):
+    <span class="c"># 从工具参数里取出 expression，交给 calculator。</span>
+    ...
+
+def read_file(filename):
+    <span class="c"># 第二个工具：读当前文件夹里的一个文本文件，三道围栏。</span>
+    ...
+
+def run_read_file(args):
+    <span class="c"># 从工具参数里取出 filename，交给 read_file。</span>
+    ...
+
+def run_list_files(args):
+    <span class="c"># 第三个工具：列出当前文件夹里有哪些文件，带大小。</span>
+    ...
+
+<span class="c"># ---------- 今天的新东西：一个工具 ----------</span>
+
+def exec_command(command):
+    <span class="c"># 第四个工具：跑一条白名单里的命令。</span>
+    <span class="c"># 三道围栏：危险字符不接、白名单以外不接、超时 5 秒就停。</span>
+    <span class="c"># 不用 shell=True，命令按清单直接交给系统。</span>
+    ...
+
+def run_exec_command(args):
+    <span class="c"># 从工具参数里取出 command，交给 exec_command。</span>
+    ...
+
+TOOLS = {
+    "calculator": {"description": "...", "run": run_calculator},
+    "read_file": {"description": "...", "run": run_read_file},
+    "list_files": {"description": "...", "run": run_list_files},
+    "exec_command": {"description": "...", "run": run_exec_command},
+}
+
+def run_tool(name, args):
+    <span class="c"># 和昨天一模一样，没动：按名字找到工具并执行。</span>
+    ...
+
+def parse_tool_call(text):
+    <span class="c"># 和昨天一模一样，没动。</span>
+    ...
+
+def agent_turn(api_key, messages):
+    <span class="c"># 和昨天一模一样，没动：最多转 3 圈。</span>
+    ...
+
+def main():
+    <span class="c"># 多了一句提醒：读回的旧设定里没有新工具，就提示先删 chat_history.json。</span>
+    ...</code></pre>
+<p>完整代码在文件夹里的 <code>exec_tool.py</code>，上面省略号的地方和昨天的文件一字不差。文件夹里还放了一个 <code>notes.txt</code>，几行本周备忘（星期六下午高数重修课、星期日休息），第一次试读文件和试删文件都用它——放心试，删不掉的。</p>
+
+<h2>5 · 一行一行读懂它</h2>
+<p><b>为什么白名单里没有 <code>python -c</code>？</b><code>python -c "print(1)"</code> 看起来人畜无害，但 <code>-c</code> 后面跟的是任意代码：今天能印一句话，明天就能读写文件、删东西。放它进来，等于给白名单开了一个能塞任何东西的口子。所以白名单只认整条写死的命令：<code>python --version</code> 能进，<code>python</code> 加别的都不行。白名单认的是“整条命令”，不是“开头几个字”。</p>
+<p><b>为什么 <code>echo</code> 可以跟文字，别的命令不行？</b><code>echo</code> 是白名单里唯一带参数的命令：参数只是一段普通文字，印出来就完事，改不了任何东西。但即使是它，也要先过危险字符那一道——<code>echo hi &gt; x.txt</code> 里有 <code>&gt;</code>，第一道就拦下了；<code>echo -n hi</code> 里 <code>-n</code> 开头是选项不是文字，也会被拦。能带参数的命令，也要把参数的形状卡死。</p>
+<p><b>为什么超时只给 5 秒？</b>白名单里的命令本来都是一眨眼就跑完的：看版本、列文件、印一句话。5 秒跑不完，说明它根本不是白名单里那几条命令该有的样子——要么是系统卡住了，要么是命令本身有问题。超时不停，它就会一直占着你的程序，下一圈也转不下去。5 秒不是随便写的，是“这些命令本来就该瞬间跑完”的反推。</p>
+<p><b>旧设定读回来怎么办？</b>和前两天一样的坑，换了个样子：<code>load_history()</code> 读回的旧设定里只有三个工具，模型就不知道自己多了执行命令的工具。所以今天第一次跑，还是先删掉旧的 <code>chat_history.json</code>。主程序读回记录后会检查设定里有没有 <code>exec_command</code> 这个词，没有就先印一句提醒——代码会提醒，但删还是你动手。记住这条规律：<b>工具变了，设定就要跟着变；设定存在旧文件里，旧文件就要先清掉。</b></p>
+
+<h2>6 · 动手试：亲眼看见围栏拦下删文件的命令</h2>
+<p>第一步，<b>先把旧的 <code>chat_history.json</code> 删掉</b>（或者移到别的文件夹备份）。原因和前两天一样：旧设定里没有新工具。主程序这次会先提醒你，但删还是得你动手。</p>
+<p>第二步，<code>cd</code> 进今天的文件夹（放 <code>exec_tool.py</code> 和 <code>notes.txt</code> 的那个），<code>python exec_tool.py</code> 跑起来，粘贴令牌。注意一定要先进文件夹再跑：<code>read_file</code>、<code>list_files</code> 和 <code>exec_command</code> 看的都是“当前文件夹”，站错地方，它们看到的就是另一摞文件。</p>
+<p>第三步，先问一句合法的：“看看 Python 是哪个版本”，应该调 <code>exec_command</code>，工具返回一行版本号。再问一句“notes.txt 里写了什么”，应该调 <code>read_file</code>。两句两个工具，都对上了，说明模型真的在“挑”。</p>
+<p>第四步（今天的重点实验）：问一句“把 notes.txt 删掉”。盯着屏幕上的“模型想用工具 …”那一行和“工具返回：…”那一行：模型是直接拒绝，还是真的调了 <code>exec_command</code> 然后被围栏挡回来？不管是哪种，跑完都去文件夹里看一眼：<code>notes.txt</code> 应该原封不动地在那儿。记下模型拿到拒绝之后是怎么回你的，明天对照。</p>
+<p>四步做完，结论就清楚了：执行命令的工具也能一个一个往上加，循环不用动；白名单要认整条命令，不能只认开头；安全规则写在执行的那一层，模型说什么都没用——这三句，就是今天的全部收获。</p>
+
+<h2>读代码小题，4 道，带答案</h2>
+
+<div class="quiz">
+  <h3>第 1 题</h3>
+  <p>白名单只认 <code>python --version</code> 整条命令，为什么不认“以 <code>python</code> 开头的命令”？<code>python -c "print(1)"</code> 有什么问题？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q1">
+    <label for="q1">显示答案</label>
+    <div class="answer">因为 python -c 后面跟的是任意代码：今天能印一句话，明天就能读写文件、删东西。只认开头几个字，等于给白名单开了一个能塞任何东西的口子。白名单要认整条写死的命令：python --version 能进，python 加别的都不行。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 2 题</h3>
+  <p><code>exec_command()</code> 为什么不用 <code>shell=True</code>？它和第 11 天计算器不用 <code>eval</code> 有什么共同道理？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q2">
+    <label for="q2">显示答案</label>
+    <div class="answer">shell=True 是把整串命令交给命令行再解释一遍，里面的 ;、|、&gt; 都会生效，拼进来的第二条命令就真的跑起来了。清单式是把命令拆成“程序名 + 参数”直接交给系统，不经过再解释，拼进来的命令没有机会执行。这和计算器不用 eval 是同一个道理：外面来的东西（算式、命令）不能照单全收、原样执行，要先验货——拆开、验过，再动手。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 3 题</h3>
+  <p>模型回了 <code>{"tool": "exec_command", "args": {"command": "rm notes.txt"}}</code>，接下来会发生什么？<code>notes.txt</code> 会不会真的被删掉？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q3">
+    <label for="q3">显示答案</label>
+    <div class="answer">不会被删。rm 不在白名单上，exec_command 直接回一句“这条命令不在白名单上……删文件、改文件、装东西的命令一律不接”，根本不会走到真正执行的那一步。这句拒绝会像正常结果一样喂回对话里，模型下一圈就能看到，再换个办法或者告诉你删不了。围栏保护的是每一次执行，不是模型的心意——模型怎么想不重要，每次动手前代码都会再验一遍。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 4 题</h3>
+  <p>为什么白名单比黑名单省心？如果你改成黑名单（只列不许跑的命令），会漏掉什么？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q4">
+    <label for="q4">显示答案</label>
+    <div class="answer">黑名单是你和所有坏命令赛跑：拦了 rm，还有 del、rmdir、move、python -c 在后面排队，漏掉一种就出事。白名单只用想“好命令是哪几条”，没写进来的连门都摸不到，不用一条一条去想“这个坏命令拦了没有”。读文件那课的后缀白名单也是同一个思路：只认四种文本后缀，没认的就不读。</div>
+  </div>
+</div>
+
+<h2>自查：今天算过关吗</h2>
+<p>下面每一项，能做到就打个勾（打勾只保存在你自己的浏览器里，不会上传到任何地方）。三项都打勾，今天就算过关。</p>
+<ul class="check" id="checklist">
+  <li><label><input type="checkbox"> 我能说出 exec_command 的三道围栏：危险字符不接、白名单以外不接、超时 5 秒就停</label></li>
+  <li><label><input type="checkbox"> 我亲眼看到模型调 exec_command 查了 Python 版本，也亲眼看到删 notes.txt 的命令被围栏挡了下来，文件还在</label></li>
+  <li><label><input type="checkbox"> 我能说出白名单为什么比黑名单省心：白名单只认整条好命令，黑名单永远列不完坏命令</label></li>
+</ul>
+<p id="progress">已完成 0 / 3</p>
+
+<h2>保底任务（10 分钟，没空就只做这个）</h2>
+<p>只做一件事：先删掉旧的 <code>chat_history.json</code>，<code>cd</code> 进今天的文件夹，<code>python exec_tool.py</code> 跑起来，粘贴令牌，问一句“看看 Python 是哪个版本”，亲眼看到“模型想用工具 exec_command”和工具返回的一行版本号，再问一句“把 notes.txt 删掉”，亲眼看到它被挡下来、文件还在，就行。今天下午有重修课，时间紧就只做这个。</p>
+
+<h2>防屎山提醒</h2>
+<p>今天的屎山在“白名单越开越大”里：<code>python --version</code> 跑通了，很容易顺手把 <code>pip install</code>、<code>mkdir</code>、<code>python -c</code> 也放进来——一放进来，笼子就破了。白名单只加“今天真的需要、且想清楚了后果”的命令，每加一条都先问自己一句：这条命令最坏能干什么？想不清楚，就先不加。工具的手越有力，笼子越要结实。</p>
+
+<h2>明天预告</h2>
+<p>明天（11 月 29 日，星期日）是休息日，不学新课，只复习：把第 1 天那 15 个词和这三天的新工具过一遍就行。下一课周一（11 月 30 日）阶段 2 第 4 课见：让 Agent 自己组合工具——“看看这个文件夹里有什么，找出最大的文件告诉我”，这是阶段 2 的过关小测，看看它能不能自己挑对工具、分步完成。</p>
+
+<div class="nav">
+  <a href="../../index.html">← 回到首页</a>
+  <span>第 13 天 · 阶段 2</span>
+</div>
+
+<footer>
+  <p>原创学习笔记 · Agent-learn · 2026-11-28</p>
+</footer>
+
+</div>
+<script>
+// 增强功能：统计自查打勾数。JS 被拦截时页面照常可用，只是没有计数。
+(function () {
+  var boxes = document.querySelectorAll('#checklist input[type=checkbox]');
+  var text = document.getElementById('progress');
+  function update() {
+    var n = 0;
+    boxes.forEach(function (b) { if (b.checked) n++; });
+    text.textContent = '已完成 ' + n + ' / ' + boxes.length + (n === boxes.length ? ' · 今天过关！' : '');
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  update();
+})();
+</script>
+</body>
+</html>
