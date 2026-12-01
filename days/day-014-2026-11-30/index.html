@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 14 天 · 阶段 2 过关小测：让 Agent 自己组合工具 — Agent-learn</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; color: #1f2937; background: #f8fafc; line-height: 1.75; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 64px; }
+.top { background: #111827; color: #fff; border-radius: 16px; padding: 22px 24px; }
+.top h1 { margin: 0 0 6px; font-size: 24px; }
+.top p { margin: 3px 0; color: #d1d5db; }
+.top .meta { color: #9ca3af; font-size: 14px; }
+h2 { margin-top: 34px; font-size: 20px; border-left: 4px solid #2563eb; padding-left: 10px; }
+h3 { margin-top: 24px; font-size: 17px; }
+p { margin: 8px 0; }
+a { color: #2563eb; }
+pre { background: #111827; color: #e5e7eb; padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+pre .c { color: #9ca3af; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+pre code { background: none; padding: 0; }
+.note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.warn { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.good { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 10px 14px; margin: 14px 0; }
+.quiz { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+.quiz h3 { margin-top: 0; }
+/* CSS-only reveal: works even when JS is blocked (QQ / WeChat in-app browsers) */
+.reveal input { display: none; }
+.reveal label { display: inline-block; background: #2563eb; color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; margin-top: 8px; }
+.reveal .answer { display: none; margin-top: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; }
+.reveal input:checked ~ .answer { display: block; }
+.reveal input:checked ~ label { display: none; }
+.check { list-style: none; padding: 0; }
+.check li { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.check input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; }
+.nav { margin-top: 36px; display: flex; justify-content: space-between; }
+.nav a { text-decoration: none; }
+footer { margin-top: 36px; color: #6b7280; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <h1>第 14 天 · 阶段 2 过关小测：让 Agent 自己组合工具</h1>
+  <p>2026 年 11 月 30 日 · 星期一 · 第 14 天 · 阶段 2</p>
+  <p class="meta">标准版 30–60 分钟 · 保底版 10 分钟（只做“保底任务”那一节）</p>
+</div>
+
+<h2>今天要达到什么</h2>
+<p>四只手齐了：算数、读文件、列文件、执行命令。今天不学新工具，考一考——一个问题要两三步才能答出来时，你的 Agent 能不能<b>自己挑对工具、分步完成</b>。</p>
+<p>考题只有一句话，是第 13 天预告里写好的那句：<b>“看看这个文件夹里有什么，找出最大的文件告诉我。”</b>听起来一句话，其实要三步：先列出清单，再比出谁最大，再打开最大的那个看看里面写了什么。模型能不能自己拆出这三步、一步调一个工具，就是今天要看的全部。</p>
+<p>先说一句容易误会的话：今天考的不是“模型聪明不聪明”，是“循环搭得对不对”。四天下来，循环一个字没动过，工具一个一个往上加——如果今天三道题都做对了，说明这个循环真的能带着新工具干活；如果哪道题卡住了，盯着屏幕上的“第几圈：模型想用工具 …”那一行，就能定位是模型想错了、还是圈数不够了。</p>
+
+<h2>1 · 一个问题要几步：先拆，再调</h2>
+<p>“找出最大的文件告诉我”，拆开是三步，每步一个工具：</p>
+<pre><code>第 1 步：list_files —— 先看一眼，文件夹里到底有什么
+第 2 步：比大小 —— 拿着清单里的字节数，比出谁最大
+第 3 步：read_file —— 打开最大的那个，看看里面写了什么</code></pre>
+<p>注意第 2 步没有调工具：比大小这件事，模型拿着清单自己就能算，不用再调一次计算器。工具是“手”，比大小是“脑子”——手只在脑子够不着的时候才伸出去。什么时候该伸手、什么时候自己想，是模型每一圈都要做的决定。</p>
+<p>再看这个顺序为什么不能乱：没列清单，就不知道文件名，<code>read_file</code> 连读谁都不知道；没比大小，就不知道读哪一个。Agent 循环的意义正在这里——<b>不是一次调完所有工具，而是调一个、看一眼结果、再决定下一步。</b>第 11 天那个“想一想 → 决定用什么工具 → 执行 → 看结果 → 再想一想”的圈，今天终于转满了不止一圈。</p>
+<div class="note"><p><b>工具返回什么，决定了模型下一步能想什么：</b><code>list_files</code> 返回的每一行都带了字节数——没有这个数字，模型就没法比大小，第 2 步根本无从谈起。第 12 天给 <code>list_files</code> 加上大小的时候，看起来只是顺手多印一行，今天才看出它的用处：工具结果的形状，决定了 Agent 能走多远。</p></div>
+
+<h2>2 · 三圈的预算：正好够用，别绕路</h2>
+<p><code>MAX_TOOL_ROUNDS = 3</code>，这个数字从第 11 天起就没变过。今天三道题，每道题的圈数都是算好的：</p>
+<pre><code>第 1 题：列清单（第 1 圈）→ 回答（第 2 圈），用 2 圈
+第 2 题：列清单（第 1 圈）→ 读文件（第 2 圈）→ 回答（第 3 圈），用满 3 圈
+第 3 题：列清单（第 1 圈）→ 算减法（第 2 圈）→ 回答（第 3 圈），用满 3 圈</code></pre>
+<p>第 2、3 题都是“正好 3 圈”——这不是巧合，是考题照着预算出的。如果模型多绕一步，比如第 1 圈先猜了一个文件名去读，读回来一句“没有这个文件”，第 2 圈才去列清单，第 3 圈读了文件——循环到上限就停了，屏幕上印出“转了 3 圈还没给最终回答，先停下来，你再问一次”，答案出不来。</p>
+<p>所以 3 圈既是上限，也是预算：<b>绕的每一步都要花一圈。</b>看到那句“转了 3 圈……”先别急着怪循环，翻上去看它第 1 圈调了什么——多半是第一步就走错了。循环不背这个锅，它只是数到 3 就停。</p>
+<div class="warn"><p><b>猜对了不算本事：</b>第 1 题里，模型要是没列清单、直接报了一个文件名还报对了，那是它在猜——文件夹里就四个文件，蒙一个也有一半以上的概率蒙到“最大的那个是代码文件”。好考题要让“猜”没用：换个文件夹、改个文件名再问一次，猜的就露馅了。今天的三道题，盯住的应该是“它先调了什么工具”，不是“它答对了没有”。</p></div>
+
+<h2>3 · 三道考题，一道比一道多一步</h2>
+<p>先搭考场。新建一个空文件夹，名字就叫 <code>agent-test</code>，把今天文件夹里的四个文件拷进去：<code>multi_tool.py</code>、<code>notes.txt</code>、<code>shopping.txt</code>、<code>story.txt</code>。再 <code>cd</code> 进去跑 <code>python multi_tool.py</code>。</p>
+<p>为什么要多这一步？两个好处。第一，<code>list_files</code> 看的是当前文件夹，考场里只放这四个文件，清单就是干净的四行，不会被别的文件搅局；第二，新文件夹里没有旧的 <code>chat_history.json</code>，读回来的设定就是最新的四个工具——第 11 天起那个“先删旧记录”的坑，今天不用再踩了。做实验先清场，是个好习惯。</p>
+<p>四个文件的大小，提前写在这里，方便你对照——但先别告诉模型，让它自己跑一遍：</p>
+<pre><code>multi_tool.py   19312 字节（最大的是它，代码文件）
+story.txt         853 字节（最大的 .txt 文件，周末小记）
+notes.txt         316 字节（本周备忘）
+shopping.txt      151 字节（最小的 .txt 文件，购物清单）</code></pre>
+<p><b>第 1 题：“这个文件夹里最大的文件是哪个，有多大？”</b>只用 <code>list_files</code>。正确答案：<code>multi_tool.py</code>，19312 字节。盯着屏幕：模型第 1 圈调了 <code>list_files</code> 没有？有没有先猜一个文件名？</p>
+<p><b>第 2 题：“最大的 .txt 文件里写了什么？”</b>要两步：先 <code>list_files</code>，比出 <code>story.txt</code> 最大，再 <code>read_file</code> 读它。正确答案：周末小记——星期六去实验室焊零件、下午高数重修课、晚上学了第 13 天，星期日复习了单词和四个工具。为什么要限定“.txt 文件”？因为最大的文件是 <code>multi_tool.py</code>，19312 字节，<code>read_file</code> 只给前 2000 字，读它只能看到开头一小段，考题就没了唯一、完整的答案。</p>
+<p><b>第 3 题：“最大的 .txt 文件比最小的 .txt 文件大多少字节？”</b>也是两步，但第二步换了一个工具：先 <code>list_files</code>，再 <code>calculator</code>。正确答案：853 − 151 = 702 字节。盯着屏幕：模型第二步调的是 <code>calculator</code> 还是自己心算？心算答对了也算过，但调计算器才是“算数交给工具”的老规矩——第 11 天就是这么教的。</p>
+<p>三道题做完，对照着记下来：每道题模型调了什么工具、调了几次、有没有猜、有没有绕路。记下来，明天对照——阶段 2 的成绩单就是这三行记录。</p>
+
+<h2>4 · 完整代码：multi_tool.py</h2>
+<p>文件已经放在今天的文件夹里了，名字叫 <code>multi_tool.py</code>。它和昨天的 <code>exec_tool.py</code> 相比，<b>一个字都没改</b>——只改了文件名、文件头那段说明和 <code>main()</code> 里那三句提示。今天考的是“用”，不是“加”：循环不用动，工具不用加，就能看出组合能力。</p>
+<pre><code>import ast
+import json
+import os
+import subprocess
+
+import requests
+
+BASE_URL = "https://api.helloltq.dpdns.org/v1"
+MODEL = "deepseek-v4.1-flash-1017"
+HISTORY_FILE = "chat_history.json"
+SYSTEM_PROMPT = (
+    <span class="c"># 四个工具 + 各自什么时候用 + 白名单（和昨天一模一样，没动）</span>
+    ...
+)
+MAX_TURNS = 6
+MAX_TOOL_ROUNDS = 3
+MAX_READ_CHARS = 2000
+ALLOWED_SUFFIXES = (".txt", ".md", ".py", ".json")
+
+ALLOWED_COMMANDS = ("ls", "dir", "pwd", "python --version", "pip --version")
+DANGEROUS_CHARS = (";", "&amp;", "|", "&gt;", "&lt;", "`", "$", "(", ")", "\n")
+CMD_TIMEOUT = 5
+MAX_CMD_OUTPUT_CHARS = 2000
+
+<span class="c"># get_reply / ask / load_history / save_history / trim_messages /</span>
+<span class="c"># _calc / calculator / read_file / list_files / exec_command /</span>
+<span class="c"># parse_tool_call / agent_turn / run_tool —— 全部和昨天一模一样，没动。</span>
+<span class="c"># 唯一变的是 main() 里那三句提示，改成了今天的三道考题。</span></code></pre>
+<p>文件夹里除了 <code>multi_tool.py</code>，还有三个 <code>.txt</code> 文件，就是第 3 节里那三个：<code>story.txt</code>（周末小记，853 字节）、<code>notes.txt</code>（本周备忘，316 字节）、<code>shopping.txt</code>（购物清单，151 字节）。考场用的就是它们。</p>
+
+<h2>5 · 一行一行读懂它</h2>
+<p><b>为什么 <code>list_files</code> 的结果里要带大小？</b>第 12 天写它的时候，只说“带大小，方便看”，今天才看出真正的用处：没有大小，模型就没法比大小，“找出最大的文件”这句话根本没法动手。工具结果的形状，决定了 Agent 能走多远——第 1 节那句话再说一遍：你想让模型下一步能想什么，就得在工具结果里先给它什么。</p>
+<p><b>为什么问“最大的文件里写了什么”会读不全？</b><code>read_file</code> 只给前 2000 字，<code>multi_tool.py</code> 有 19312 字节，读回来会被截断，末尾还跟着一句“文件太长，只给了前面 2000 字”。模型要是老老实实说“我只看到了前面 2000 字”，那是对的；要是装作整篇都读完了，那就是在编——第 2 题限定“.txt 文件”，就是为了不给它这个编的机会。工具的限制要写进结果里，让模型自己看见，而不是藏起来。</p>
+<p><b>为什么 3 圈撞上了，先看第 1 圈调了什么？</b>一共就 3 圈，第 2、3 题都要用满。第 1 圈走错一步，后面就一定不够用——第 1 圈猜文件名、第 1 圈调了没用的计算器、第 1 圈读了个不相干的文件，都是同一种错：第一步没想清楚“这道题最先要知道什么”。反过来，第 1 圈调对了，后面两圈一般不会出事。所以定位问题不用从后往前翻，从第 1 圈看起就行。</p>
+
+<h2>6 · 动手试：三道题按顺序问，记下每一步</h2>
+<p>第一步，新建一个空文件夹 <code>agent-test</code>，把 <code>multi_tool.py</code>、<code>notes.txt</code>、<code>shopping.txt</code>、<code>story.txt</code> 四个文件拷进去，<code>cd</code> 进去，<code>python multi_tool.py</code> 跑起来，粘贴令牌。新文件夹里没有旧的 <code>chat_history.json</code>，今天不用删旧记录。</p>
+<p>第二步，问第 1 题：“这个文件夹里最大的文件是哪个，有多大？”应该只调一次 <code>list_files</code>，第 2 圈就回答：<code>multi_tool.py</code>，19312 字节。记下它第 1 圈调了什么。</p>
+<p>第三步，问第 2 题：“最大的 .txt 文件里写了什么？”应该先调 <code>list_files</code>，再调 <code>read_file</code> 读 <code>story.txt</code>，第 3 圈回答：周末小记的内容。记下它调了几次、有没有猜 <code>story.txt</code> 这个名字。</p>
+<p>第四步，问第 3 题：“最大的 .txt 文件比最小的 .txt 文件大多少字节？”应该先调 <code>list_files</code>，再调 <code>calculator</code> 算 853 − 151，第 3 圈回答：702 字节。记下它第二步调的是计算器还是自己心算。</p>
+<p>第五步，对一遍账：三道题的答案是不是 19312 字节、周末小记、702 字节？哪道题绕路了、哪道题撞了 3 圈上限，记下来——这就是阶段 2 的成绩单，也是明天阶段 3 开课前要带走的东西。</p>
+
+<h2>读代码小题，4 道，带答案</h2>
+
+<div class="quiz">
+  <h3>第 1 题</h3>
+  <p>为什么“找出最大的文件”要先调 <code>list_files</code>，不能直接猜一个文件名去读？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q1">
+    <label for="q1">显示答案</label>
+    <div class="answer">因为模型不知道文件夹里有什么——文件名是外面世界的样子，不是它能猜出来的。直接猜一个文件名去读，蒙对了是运气，换个文件夹、改个文件名就露馅。工具调用的起点必须是“先看一眼”，不是“先猜一个”。第 12 天读 aaa.txt 那课是同一个道理：不知道，就先列出来看。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 2 题</h3>
+  <p>第 2 题“最大的 .txt 文件里写了什么”正好用掉几圈？如果模型第 1 圈先调了一次计算器，会发生什么？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q2">
+    <label for="q2">显示答案</label>
+    <div class="answer">正好 3 圈：列清单、读文件、回答。如果第 1 圈调了计算器，第 2 圈列清单，第 3 圈读了文件——循环到上限就停了，屏幕上印出“转了 3 圈还没给最终回答，先停下来，你再问一次”，答案出不来。绕的每一步都要花一圈，第 1 圈走错，后面一定不够用。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 3 题</h3>
+  <p>直接问“最大的文件里写了什么”会发生什么？为什么第 2 题要限定“.txt 文件”？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q3">
+    <label for="q3">显示答案</label>
+    <div class="answer">最大的文件是 multi_tool.py，19312 字节，read_file 只给前 2000 字，读回来会被截断，模型只能看到开头一小段。限定“.txt 文件”，是让考题有唯一、完整的答案：story.txt 只有 853 字节，能整个读完，模型不用编、也不用装作读完了。工具的限制要写进结果里，让模型自己看见，而不是藏起来。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 4 题</h3>
+  <p>模型调完 <code>list_files</code> 之后，直接回了一句“文件夹里有这四个文件”就停了，没继续找最大的——这是循环的毛病，还是模型的毛病？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q4">
+    <label for="q4">显示答案</label>
+    <div class="answer">模型的毛病。循环只负责“调工具—把结果喂回去—再问一遍”，第 3 圈问完、模型直接回答，循环就收工了；它不会替模型想“下一步该干什么”。想错了、停早了，都是模型那一步的决定，循环不背锅。反过来也一样：模型想对了，循环一圈都不用改就能跟着走——这正是第 11 天起循环一个字没动的原因。</div>
+  </div>
+</div>
+
+<h2>自查：今天算过关吗</h2>
+<p>下面每一项，能做到就打个勾（打勾只保存在你自己的浏览器里，不会上传到任何地方）。三项都打勾，阶段 2 就算过关。</p>
+<ul class="check" id="checklist">
+  <li><label><input type="checkbox"> 我能说出三道题分别要几步、调哪几个工具：第 1 题 1 步，第 2、3 题各 2 步</label></li>
+  <li><label><input type="checkbox"> 我亲眼看到模型先列清单、再读文件或算数、最后才回答，中间没有猜文件名</label></li>
+  <li><label><input type="checkbox"> 我能说出 3 圈上限撞上时屏幕上印的是哪句话，以及为什么第 1 圈走错后面一定不够用</label></li>
+</ul>
+<p id="progress">已完成 0 / 3</p>
+
+<h2>保底任务（10 分钟，没空就只做这个）</h2>
+<p>只做一件事：新建空文件夹 <code>agent-test</code>，把四个文件拷进去，<code>cd</code> 进去跑 <code>python multi_tool.py</code>，粘贴令牌，问第 1 题“这个文件夹里最大的文件是哪个，有多大”，亲眼看到模型调 <code>list_files</code>、报出 <code>multi_tool.py</code> 和 19312 字节，就行。只做这一道，阶段 2 的“组合”就算摸到边了。</p>
+
+<h2>防屎山提醒</h2>
+<p>今天的屎山在“一次问完”里：四只手齐了，很容易把一个大问题一口气抛给模型——“把最大的文件读了、算一算、再写个总结发给我”。问题越长，模型第一步越容易走错，走错一步，3 圈就不够用了。好习惯是反过来的：一个问题只让它走两三步，走完了、看到结果了，再问下一个。Agent 的步子要拆得小，循环才跟得上。</p>
+
+<h2>阶段 2 小结</h2>
+<p>四天，四只手，一个循环：第 11 天计算器，第 12 天读文件和列文件，第 13 天执行命令，今天把四只手组合起来考了一遍。循环从第 11 天起一个字没动过——加工具只加登记表的一行和设定里的两行，这就是“先不用框架”要让你亲手摸到的东西：Agent 循环本身很简单，难的是工具怎么登记、结果怎么喂回去、围栏写在哪一层。下一阶段不学新工具了，学怎么把代码管起来：Git 五条命令、读报错、防屎山。</p>
+
+<h2>明天预告</h2>
+<p>明天（12 月 1 日，星期二）阶段 3 第 1 课见：Git 五条命令——只记五条，别的现查。阶段 2 收尾了，工具箱先合上，明天学怎么给代码留一条能回头的路。</p>
+
+<div class="nav">
+  <a href="../../index.html">← 回到首页</a>
+  <span>第 14 天 · 阶段 2</span>
+</div>
+
+<footer>
+  <p>原创学习笔记 · Agent-learn · 2026-11-30</p>
+</footer>
+
+</div>
+<script>
+// 增强功能：统计自查打勾数。JS 被拦截时页面照常可用，只是没有计数。
+(function () {
+  var boxes = document.querySelectorAll('#checklist input[type=checkbox]');
+  var text = document.getElementById('progress');
+  function update() {
+    var n = 0;
+    boxes.forEach(function (b) { if (b.checked) n++; });
+    text.textContent = '已完成 ' + n + ' / ' + boxes.length + (n === boxes.length ? ' · 今天过关！' : '');
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  update();
+})();
+</script>
+</body>
+</html>

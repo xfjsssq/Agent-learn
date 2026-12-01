@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 15 天 · 阶段 3 第 1 课：Git 五条命令——只记五条，别的现查 — Agent-learn</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; color: #1f2937; background: #f8fafc; line-height: 1.75; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 64px; }
+.top { background: #111827; color: #fff; border-radius: 16px; padding: 22px 24px; }
+.top h1 { margin: 0 0 6px; font-size: 24px; }
+.top p { margin: 3px 0; color: #d1d5db; }
+.top .meta { color: #9ca3af; font-size: 14px; }
+h2 { margin-top: 34px; font-size: 20px; border-left: 4px solid #2563eb; padding-left: 10px; }
+h3 { margin-top: 24px; font-size: 17px; }
+p { margin: 8px 0; }
+a { color: #2563eb; }
+pre { background: #111827; color: #e5e7eb; padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+pre .c { color: #9ca3af; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+pre code { background: none; padding: 0; }
+.note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.warn { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.good { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 10px 14px; margin: 14px 0; }
+.quiz { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+.quiz h3 { margin-top: 0; }
+/* CSS-only reveal: works even when JS is blocked (QQ / WeChat in-app browsers) */
+.reveal input { display: none; }
+.reveal label { display: inline-block; background: #2563eb; color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; margin-top: 8px; }
+.reveal .answer { display: none; margin-top: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; }
+.reveal input:checked ~ .answer { display: block; }
+.reveal input:checked ~ label { display: none; }
+.check { list-style: none; padding: 0; }
+.check li { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.check input { width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; }
+.nav { margin-top: 36px; display: flex; justify-content: space-between; }
+.nav a { text-decoration: none; }
+footer { margin-top: 36px; color: #6b7280; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <h1>第 15 天 · 阶段 3 第 1 课：Git 五条命令——只记五条，别的现查</h1>
+  <p>2026 年 12 月 1 日 · 星期二 · 第 15 天 · 阶段 3</p>
+  <p class="meta">标准版 30–60 分钟 · 保底版 10 分钟（只做“保底任务”那一节）</p>
+</div>
+
+<h2>今天要达到什么</h2>
+<p>阶段 2 收尾了：四只手、一个循环，三道题都做对了，Agent 循环真的能带着工具干活。从今天起换一个方向——不再给 Agent 加工具，学怎么把代码管起来，不再攒出屎山。</p>
+<p>先说你对 Git 已有的理解：它像一个备份快照，改坏了能回滚。这个理解基本是对的，今天只把它补完整一点：<b>Git 是给代码拍快照的工具，每次快照都留一句话说明“这次改了什么”，随时能回到任意一张旧快照。</b>快照存在你自己的电脑上，传到 GitHub 上就多了一份云端备份，别人也能拿到。</p>
+<p>今天的目标很小：<b>只记五条命令。</b>Git 有上百条命令，你一辈子也用不上大多数。日常写代码，循环往复就是这五条：先看一眼，再挑出来，拍一张快照，传上去，别人改了就拉下来。别的命令，等真碰上了再查——查得到，就不算不会。</p>
+<pre><code>git status    看一眼：哪些文件改了、哪些还没进快照
+git add       挑出来：把改好的文件放进“待拍快照”的篮子
+git commit    拍快照：给篮子里的东西拍一张，写一句说明
+git push      传上去：把快照传到 GitHub
+git pull      拉下来：把 GitHub 上新的快照拉回本地</code></pre>
+
+<h2>1 · 五条命令，一条一条过</h2>
+<p><b>第 1 条：<code>git status</code>——先看一眼，再动手。</b>这是五条里最常用的一条，改完代码先敲它。它会告诉你三件事：哪些文件被改了、哪些是新文件、哪些已经进了篮子。输出长了不用慌，只看最上面那几行文件名就行。</p>
+<pre><code><span class="c">$ git status --short</span>
+?? hello.txt        <span class="c"># ?? 是新文件，还没人管它</span>
+ M hello.txt        <span class="c"># M 是改过的文件，前面空一格是还没进篮子</span>
+A  hello.txt        <span class="c"># A 是已经进了篮子，等着拍快照</span></code></pre>
+<p><code>--short</code> 是简短版，一行一个文件，刚开始用它就够了。不加 <code>--short</code> 的完整版话多一些，说的是一样的事。</p>
+<p><b>第 2 条：<code>git add</code>——挑出来，放进篮子。</b><code>git add hello.txt</code> 是只挑这一个文件，<code>git add .</code> 是把当前文件夹里所有改动都挑进来。刚开始用 <code>git add .</code> 没问题，但要先养成习惯：挑之前先 <code>git status</code> 看一眼，确认没有不该进快照的东西（比如装了一大堆库的虚拟环境文件夹、存了令牌的文件）。篮子不是垃圾桶，挑进去就等于说“这些我都要了”。</p>
+<p><b>第 3 条：<code>git commit</code>——拍快照，写一句说明。</b><code>git commit -m "一句话说明这次改了什么"</code>。这句话是写给以后的自己看的：三个月后翻回来，看到“修了计算器除以零的 bug”就知道这张快照里有什么，看到“改了点东西”就什么都不知道。说明要写“改了什么”，不要写“改了点东西”。</p>
+<p>一个容易踩的坑：只敲 <code>git commit</code> 不加 <code>-m</code>，会跳出一个编辑器让你写说明，卡在那里不知道怎么退出来——新手先永远带 <code>-m</code>，一句话写完就走。</p>
+<p><b>第 4 条：<code>git push</code>——传上去。</b>第一次推要带一句 <code>git push -u origin main</code>，意思是“把 main 这条线和 GitHub 上那个仓库连起来，以后直接 <code>git push</code> 就行”。推上去之后，GitHub 上就多了一份和你电脑上一模一样的快照，电脑丢了、文件删了，都能从 GitHub 上拿回来。</p>
+<p><b>第 5 条：<code>git pull</code>——拉下来。</b>在另一台电脑上改了代码、推到了 GitHub，回到这台电脑先敲 <code>git pull</code>，把新的快照拉回来再接着改。输出一句 <code>Already up to date.</code> 就是“你已经是最新了，不用拉”。一个人写代码，这条用得少；但它是五条里的一条，因为“同步”这个动作迟早会碰上。</p>
+<div class="note"><p><b>五条命令就是一天的工作流：</b>改代码 → <code>git status</code> 看一眼 → <code>git add .</code> 挑进来 → <code>git commit -m "改了什么"</code> 拍快照 → <code>git push</code> 传上去。每天收工前走一遍，代码就永远丢不了、乱不了。这个顺序不用背，走两遍手就记住了。</p></div>
+
+<h2>2 · 快照存在哪儿：工作区、篮子、仓库</h2>
+<p>五条命令其实只动三个地方，画成一张图就是这样：</p>
+<pre><code>工作区 ── git add ──→ 篮子 ── git commit ──→ 本地仓库 ── git push ──→ GitHub
+   ↑                                                              │
+   └──────────────────── git pull ───────────────────────────────┘</code></pre>
+<p><b>工作区</b>就是你正在改的文件夹，文件躺在那里，随便改。<b>篮子</b>（正式名字叫暂存区）是“这次快照要带上谁”的名单，<code>git add</code> 就是往名单上加名字。<b>本地仓库</b>是快照真正存的地方，<code>git commit</code> 拍下的快照就存在这里，每一张都有编号和说明。<code>git push</code> 是把本地仓库里的快照复制一份到 GitHub，<code>git pull</code> 是反过来拿。</p>
+<p>为什么要有“篮子”这一步，不能改完直接拍？因为有时候你一次改了三个文件，只想把其中两个拍成一张快照，第三个还想再改改——篮子就是让你挑的。刚开始你可能每次都 <code>git add .</code> 全挑进去，这没问题；知道篮子是干什么的就行，等哪天想分开拍，自然会用上它。</p>
+<p>还有一个名字要认：<code>main</code>。它是现在默认的那条“线”的名字，以前叫 <code>master</code>，现在新建的仓库都叫 <code>main</code>。你的 Agent-learn 仓库就是 <code>main</code>。知道它叫 <code>main</code> 就够了，别的线以后再说。</p>
+
+<h2>3 · 今天的文件夹：git5.md 速查表</h2>
+<p>今天的文件夹里只有一个文件，<code>git5.md</code>，五条命令的速查表，照着上面那张工作流写的。把它存在你的练习文件夹里，忘了就打开看一眼——查得到，就不算不会。速查表的内容和本页第 1 节是一致的，只是更短，适合贴在手边。</p>
+<pre><code>git status              看一眼：改了什么、哪些进了篮子
+git add .               全挑进来（先 status 看一眼有没有不该进的）
+git commit -m "说明"    拍快照，说明写“改了什么”
+git push                传到 GitHub（第一次：git push -u origin main）
+git pull                从 GitHub 拉下来（换电脑接着写之前先拉）</code></pre>
+<p>这张表就是今天的全部产出。不用再抄别的，Git 的常用命令到此为止——再有需要，都是现查。</p>
+
+<h2>4 · 动手试：走两遍完整的工作流</h2>
+<p>第一步，确认电脑上有 Git：打开命令行，敲 <code>git --version</code>，看到 <code>git version 2.xx.x</code> 就是装好了。没装的话，先去装一个 Git for Windows（装的时候一路默认就行），再回来。</p>
+<p>第二步，新建一个练习文件夹 <code>git-test</code>，<code>cd</code> 进去，敲 <code>git init</code>。这条命令只用一次：它在这个文件夹里建了一个 <code>.git</code> 隐藏文件夹，从此这个文件夹就是一个 Git 仓库了。<code>git init</code> 不算在今天的五条里，因为它不是每天都要敲的——建一次，管一辈子。</p>
+<p>第三步，新建一个文件 <code>hello.txt</code>，写一句“你好，Git”，敲 <code>git status --short</code>，应该看到 <code>?? hello.txt</code>——两个问号是 Git 在说“这个文件我还没见过”。</p>
+<p>第四步，<code>git add hello.txt</code>，再 <code>git status --short</code>，应该看到 <code>A&nbsp; hello.txt</code>——A 是说“它进了篮子，等着拍快照”。</p>
+<p>第五步，<code>git commit -m "第一次快照：hello.txt"</code>，再 <code>git status --short</code>，应该什么都不显示——篮子空了，工作区干净了，快照拍好了。敲 <code>git log --oneline</code>（现查的命令，不用记），能看到刚才那张快照的一行记录。</p>
+<p>第六步，再改一次 <code>hello.txt</code>，加一行“第二行”，走第二遍：<code>git status</code> 看到 <code> M hello.txt</code>，<code>git add .</code>，<code>git commit -m "加了第二行"</code>，<code>git log --oneline</code> 应该有两行了。两遍走完，五条命令的手感就有了。</p>
+<div class="warn"><p><b>今天别碰 <code>push</code> 和 <code>pull</code> 的真家伙：</b><code>git-test</code> 是本地练习文件夹，没有连任何 GitHub 仓库，<code>git push</code> 会报错“没有连到远程仓库”——这是对的，不是你敲错了。等明天、后天学了怎么把本地仓库和 GitHub 连起来，再真推一次。今天先把 <code>status → add → commit</code> 这三条走熟，<code>push</code> 和 <code>pull</code> 记住是干什么的就行。</p></div>
+
+<h2>读 Git 小题，4 道，带答案</h2>
+
+<div class="quiz">
+  <h3>第 1 题</h3>
+  <p>只改了一个文件，为什么还要先 <code>git status</code> 看一眼，再 <code>git add</code>？直接 <code>git add .</code> 不就行了吗？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q1">
+    <label for="q1">显示答案</label>
+    <div class="answer">因为你以为只改了一个文件，实际上可能不止：编辑器可能自动生成了临时文件，刚才的测试可能留了个新文件，虚拟环境文件夹可能也被改了。status 是一眼确认“这次快照里会带上谁”，add . 是把看到的全部挑进来。先看一眼再挑，是为了不把不该进快照的东西推进去。顺序是“看—挑—拍”，不是“挑—拍”。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 2 题</h3>
+  <p><code>git commit -m "改了点东西"</code> 和 <code>git commit -m "修了计算器除以零的 bug"</code>，拍出来的快照有什么不一样？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q2">
+    <label for="q2">显示答案</label>
+    <div class="answer">快照里的文件一模一样，不一样的是以后翻回来的时候。三个月后看到“改了点东西”，你完全不知道这张快照里有什么、能不能删、要不要回滚；看到“修了计算器除以零的 bug”，一眼就知道。说明是写给以后的自己看的，写“改了什么”，不要写“改了点东西”。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 3 题</h3>
+  <p>改完代码、<code>git add</code>、<code>git commit</code> 都做完了，电脑突然坏了，代码还在吗？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q3">
+    <label for="q3">显示答案</label>
+    <div class="answer">不在。commit 只把快照存在了你自己的电脑上（本地仓库），电脑坏了，快照跟着没了。只有 git push 传到 GitHub 之后，才算多了一份云端备份。所以“收工前 push 一下”不是仪式，是备份。只 commit 不 push，等于快照只存在一台电脑上。</div>
+  </div>
+</div>
+
+<div class="quiz">
+  <h3>第 4 题</h3>
+  <p>在 <code>git-test</code> 里敲 <code>git push</code>，报错说没有连到远程仓库——是你敲错了吗？该怎么办？</p>
+  <div class="reveal">
+    <input type="checkbox" id="q4">
+    <label for="q4">显示答案</label>
+    <div class="answer">不是你敲错了。git-test 是本地新建的练习文件夹，从没和任何 GitHub 仓库连过，push 不知道往哪儿传，当然报错。正确的做法是今天先不管它，把 status → add → commit 走熟；等学了怎么把本地仓库连到 GitHub，再真推一次。报错先看最后一行——这句话明天会细讲，今天先记住这个感觉。</div>
+  </div>
+</div>
+
+<h2>自查：今天算过关吗</h2>
+<p>下面每一项，能做到就打个勾（打勾只保存在你自己的浏览器里，不会上传到任何地方）。三项都打勾，今天就算过关。</p>
+<ul class="check" id="checklist">
+  <li><label><input type="checkbox"> 我能不看表说出五条命令和每条是干什么的：看、挑、拍、传、拉</label></li>
+  <li><label><input type="checkbox"> 我在 git-test 里走完了两遍 status → add → commit，git log 里看到了两张快照</label></li>
+  <li><label><input type="checkbox"> 我能说出快照存在哪三个地方，以及为什么只 commit 不 push 等于没备份</label></li>
+</ul>
+<p id="progress">已完成 0 / 3</p>
+
+<h2>保底任务（10 分钟，没空就只做这个）</h2>
+<p>只做一件事：新建 <code>git-test</code> 文件夹，<code>cd</code> 进去 <code>git init</code>，新建 <code>hello.txt</code> 写一句“你好，Git”，然后 <code>git status</code>、<code>git add hello.txt</code>、<code>git commit -m "第一次快照"</code> 走一遍，看到 <code>git log</code> 里有一行记录就行。只走这一遍，五条命令的“看—挑—拍”就算摸到手了。</p>
+
+<h2>防屎山提醒</h2>
+<p>今天的屎山在“攒”里：改了十天代码、攒了一大堆文件才想起 <code>git commit</code>，一张快照里塞了十件事，说明只能写“改了很多东西”，以后想回滚某一个改动都挑不出来。好习惯是反过来的：改完一件事就拍一张快照，说明写清这一件是什么——快照要小、要勤、要一句说明。阶段 3 的整条线就是这句话：小步子，随时能回头。</p>
+
+<h2>阶段 3 小结（第 1 课）</h2>
+<p>阶段 2 是给 Agent 加工具，阶段 3 是给自己加手艺。第一课只干了一件事：把 Git 缩成五条命令——看、挑、拍、传、拉。以后写代码，收工前走一遍这个流程，代码就丢不了、乱不了。下一课不学新命令，学怎么读报错：报错先看最后一行，再决定怎么办。</p>
+
+<h2>明天预告</h2>
+<p>明天（12 月 2 日，星期三）阶段 3 第 2 课见：读报错——先看最后一行。报错不是天书，它最后一行通常就写着真正的原因；学会先看最后一行，再决定是改代码、还是查一下、还是问 Agent。</p>
+
+<div class="nav">
+  <a href="../../index.html">← 回到首页</a>
+  <span>第 15 天 · 阶段 3</span>
+</div>
+
+<footer>
+  <p>原创学习笔记 · Agent-learn · 2026-12-01</p>
+</footer>
+
+</div>
+<script>
+// 增强功能：统计自查打勾数。JS 被拦截时页面照常可用，只是没有计数。
+(function () {
+  var boxes = document.querySelectorAll('#checklist input[type=checkbox]');
+  var text = document.getElementById('progress');
+  function update() {
+    var n = 0;
+    boxes.forEach(function (b) { if (b.checked) n++; });
+    text.textContent = '已完成 ' + n + ' / ' + boxes.length + (n === boxes.length ? ' · 今天过关！' : '');
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  update();
+})();
+</script>
+</body>
+</html>
